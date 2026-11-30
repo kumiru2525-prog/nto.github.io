@@ -1,0 +1,2007 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>逆転増え手じゃんけん ULTIMATE (PeerJS P2P + Chat)</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root { --bg:#0f131a; --panel:#1a202c; --card:#262f40; --text:#f1f5f9; --muted:#94a3b8; }
+    * { box-sizing:border-box; margin:0; padding:0; font-family:'Segoe UI','Hiragino Kaku Gothic ProN','Meiryo',sans-serif; }
+    body { min-height:100vh; padding:12px; background:var(--bg); color:var(--text); display:flex; flex-direction:column; align-items:center; }
+
+    .top-header { max-width:1040px; width:100%; display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:10px; flex-wrap:wrap; }
+    h1 { font-size:1.45rem; background:linear-gradient(90deg,#60a5fa,#c084fc,#f472b6); background-clip:text; -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+    .btn-util,.opt-btn,.char-btn,.diff-btn,.btn-secondary,.btn-pass,.help-tab-btn,.filter-btn { border:none; cursor:pointer; color:white; font-weight:bold; transition:all .15s; }
+    .btn-util { background:linear-gradient(135deg,#2563eb,#4f46e5); border:1px solid #60a5fa; padding:8px 15px; border-radius:8px; font-size:0.9rem; box-shadow:0 2px 8px rgba(37,99,235,0.4); }
+    .btn-util:hover { filter:brightness(1.15); transform:translateY(-1px); }
+
+    #start-screen { max-width:840px; width:100%; background:var(--panel); padding:20px; border-radius:16px; border:1px solid #334155; text-align:center; }
+    .setting-group { background:#131822; padding:12px; border-radius:10px; margin-bottom:12px; border:1px solid #283044; text-align:left; }
+    .setting-label { display:block; font-weight:bold; color:#cbd5e1; margin-bottom:8px; }
+    .char-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:8px; }
+    .char-btn { background:var(--card); color:var(--muted); border:2px solid #334155; padding:9px 8px; border-radius:8px; text-align:left; }
+    .char-btn.active { border-color:#f59e0b; color:white; background:#1e293b; }
+    .char-name { display:block; color:#fbbf24; font-size:.88rem; margin-bottom:3px; }
+    .char-desc { display:block; font-size:.73rem; line-height:1.3; }
+    .option-row-4,.diff-row { display:grid; gap:8px; }
+    .option-row-4 { grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); }
+    .opt-btn { background:var(--card); color:var(--muted); border:2px solid #334155; padding:7px 6px; border-radius:8px; }
+    .opt-btn.active { background:#2563eb; border-color:#60a5fa; color:white; }
+    .diff-row { grid-template-columns:repeat(3,1fr); margin-top:8px; }
+    .diff-btn { padding:12px 8px; border-radius:10px; }
+    .diff-easy { background:#10b981; } .diff-normal { background:#3b82f6; } .diff-hard { background:#ef4444; }
+    .diff-desc { display:block; font-size:.75rem; margin-top:3px; }
+
+    .mode-tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px; background:#0b0f17; padding:6px; border-radius:12px; border:1px solid #283044; }
+    .mode-tab-btn { background:transparent; color:var(--muted); padding:10px; border-radius:8px; font-size:0.95rem; border:none; cursor:pointer; font-weight:bold; transition:all .15s; }
+    .mode-tab-btn.active { background:linear-gradient(135deg,#2563eb,#4f46e5); color:white; box-shadow:0 2px 8px rgba(37,99,235,0.4); }
+    .online-box { background:#131822; border:1px solid #283044; border-radius:12px; padding:14px; text-align:left; margin-top:8px; }
+    .online-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; margin-top:10px; }
+    .online-panel { background:#1a202c; border:1px solid #334155; border-radius:10px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; gap:10px; }
+    .online-panel h3 { font-size:0.96rem; color:#60a5fa; margin-bottom:2px; }
+    .online-input { width:100%; background:#0f131a; color:#f1f5f9; border:1px solid #475569; border-radius:8px; padding:9px 12px; font-size:0.95rem; font-weight:bold; }
+    .online-input:focus { outline:none; border-color:#60a5fa; }
+    .room-id-input { text-transform:uppercase; letter-spacing:0.18em; text-align:center; font-size:1.1rem; }
+    .btn-primary { background:linear-gradient(135deg,#10b981,#059669); color:white; border:none; padding:10px 14px; border-radius:8px; font-weight:bold; cursor:pointer; font-size:0.92rem; width:100%; }
+    .btn-primary:hover:not(:disabled) { filter:brightness(1.12); }
+    .btn-primary:disabled { opacity:0.5; cursor:not-allowed; }
+    .btn-join { background:linear-gradient(135deg,#8b5cf6,#6d28d9); }
+    .room-wait-box { display:none; background:#0f172a; border:2px dashed #3b82f6; border-radius:10px; padding:14px; margin-top:12px; text-align:center; }
+    .room-code-display { display:inline-flex; align-items:center; gap:10px; background:#1e293b; border:1px solid #60a5fa; padding:8px 16px; border-radius:8px; margin:8px 0; }
+    .room-code-text { font-size:1.45rem; font-weight:bold; letter-spacing:0.2em; color:#38bdf8; font-family:monospace; }
+    .btn-copy { background:#2563eb; color:white; border:none; border-radius:6px; padding:6px 10px; font-size:0.8rem; font-weight:bold; cursor:pointer; }
+    .btn-copy:hover { background:#3b82f6; }
+    .status-pill { display:inline-block; font-size:0.76rem; padding:3px 9px; border-radius:999px; background:#1e293b; color:#94a3b8; border:1px solid #334155; }
+    .status-pill.ready { color:#34d399; border-color:#10b981; background:rgba(16,185,129,0.12); }
+    .status-pill.error { color:#fca5a5; border-color:#ef4444; background:rgba(239,68,68,0.12); }
+    .online-banner { display:none; background:rgba(37,99,235,0.16); border:1px solid #3b82f6; color:#93c5fd; padding:8px 12px; border-radius:8px; font-size:0.86rem; font-weight:bold; margin-top:6px; }
+    .toast-msg { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#1e293b; color:#f8fafc; border:1px solid #60a5fa; padding:9px 18px; border-radius:999px; font-size:0.85rem; font-weight:bold; z-index:999; box-shadow:0 4px 16px rgba(0,0,0,0.6); display:none; }
+
+    #game-screen { display:none; max-width:1040px; width:100%; flex-direction:column; gap:12px; }
+    .world-bar,.status-bar,.battle-arena { background:var(--panel); border:1px solid #334155; border-radius:12px; }
+    .world-bar { padding:10px 15px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; }
+    .status-bar { padding:12px 15px; display:flex; flex-direction:column; gap:8px; }
+    .player-header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; }
+    .char-tag { background:#334155; color:#fde047; padding:2px 8px; border-radius:6px; font-size:.8rem; }
+    .lock-tag { background:#7f1d1d; color:#fca5a5; border:1px solid #ef4444; padding:2px 8px; border-radius:6px; font-size:.76rem; margin-left:6px; font-weight:bold; }
+    .hp-bar-bg { width:140px; height:15px; background:#334155; border-radius:8px; overflow:hidden; }
+    .hp-bar-fill { height:100%; background:#10b981; transition:width .3s; }
+    .hp-container { display:flex; align-items:center; gap:8px; }
+    .hand-container { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:8px; }
+    .card { min-height:114px; padding:9px; border-radius:10px; border:2px solid #334155; background:var(--card); cursor:pointer; display:flex; flex-direction:column; justify-content:space-between; position:relative; }
+    .card:hover:not(.disabled):not(.cpu-card) { transform:translateY(-4px); border-color:#94a3b8; }
+    .card.disabled { opacity:.45; cursor:not-allowed; filter:grayscale(60%); }
+    .card.cpu-card { cursor:default; min-height:82px; }
+    .card.lv2-card { border-color:#f59e0b; }
+    .type-rock { border-left:5px solid #ef4444; } .type-scissors { border-left:5px solid #eab308; }
+    .type-paper { border-left:5px solid #3b82f6; } .type-special { border-left:5px solid #a855f7; }
+    .card-title { display:flex; justify-content:space-between; align-items:flex-start; gap:4px; font-weight:bold; font-size:.86rem; }
+    .badge-group { display:flex; gap:3px; flex-shrink:0; }
+    .lv-badge { background:#fbbf24; color:#000; font-size:.66rem; padding:1px 5px; border-radius:4px; font-weight:bold; }
+    .new-badge { background:linear-gradient(90deg,#ec4899,#f43f5e); color:#fff; font-size:.64rem; padding:1px 5px; border-radius:4px; font-weight:bold; }
+    .card-desc { font-size:.73rem; color:var(--muted); line-height:1.3; margin-top:4px; }
+    .ct-overlay,.lock-overlay { position:absolute; inset:0; border-radius:8px; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:0.85rem; }
+    .ct-overlay { background:rgba(15,23,42,.82); color:#38bdf8; }
+    .lock-overlay { background:rgba(127,29,29,.84); color:#fca5a5; }
+    .battle-arena { padding:12px 15px; text-align:center; background:#151a24; }
+    .clash-display { display:flex; justify-content:center; align-items:center; gap:20px; min-height:44px; font-weight:bold; margin:8px 0; flex-wrap:wrap; }
+    .clash-hand { min-width:165px; background:var(--card); padding:8px 16px; border-radius:10px; border:1px solid #475569; }
+
+    /* バトルログ＆チャット欄（独立2カラム） */
+    .arena-panels { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:10px; margin-top:8px; text-align:left; }
+    .panel-box { background:#0b0f17; border:1px solid #1e293b; border-radius:8px; padding:9px; display:flex; flex-direction:column; gap:6px; }
+    .panel-box-title { font-size:0.78rem; font-weight:bold; color:#94a3b8; display:flex; justify-content:space-between; align-items:center; }
+    .log-box { height:128px; overflow-y:auto; font-size:.83rem; }
+    .log-entry { border-bottom:1px dashed #1e293b; margin-bottom:3px; padding-bottom:2px; }
+    .chat-log-box { height:102px; overflow-y:auto; font-size:.82rem; display:flex; flex-direction:column; gap:4px; padding-right:2px; }
+    .chat-line { padding:4px 8px; border-radius:6px; background:#131a27; border-left:3px solid #60a5fa; word-break:break-word; }
+    .chat-line.opp { border-left-color:#c084fc; background:#171326; }
+    .chat-sender { font-weight:bold; font-size:0.74rem; color:#93c5fd; margin-right:6px; }
+    .chat-line.opp .chat-sender { color:#d8b4fe; }
+    .quick-chat-row { display:flex; flex-wrap:wrap; gap:4px; }
+    .quick-chat-btn { background:#1e293b; color:#cbd5e1; border:1px solid #334155; border-radius:999px; padding:2px 8px; font-size:0.7rem; cursor:pointer; font-weight:bold; }
+    .quick-chat-btn:hover:not(:disabled) { background:#2563eb; color:#fff; border-color:#60a5fa; }
+    .quick-chat-btn:disabled { opacity:0.4; cursor:not-allowed; }
+    .chat-form { display:flex; gap:6px; }
+    .chat-input { flex:1; background:#131822; color:#f1f5f9; border:1px solid #334155; border-radius:6px; padding:6px 9px; font-size:0.82rem; }
+    .chat-input:focus { outline:none; border-color:#60a5fa; }
+    .chat-send-btn { background:#2563eb; color:#fff; border:none; border-radius:6px; padding:6px 12px; font-size:0.8rem; font-weight:bold; cursor:pointer; }
+    .chat-send-btn:hover:not(:disabled) { background:#3b82f6; }
+    .chat-send-btn:disabled { opacity:0.4; cursor:not-allowed; }
+
+    .modal-backdrop { display:none; position:fixed; inset:0; z-index:100; background:rgba(0,0,0,.85); align-items:center; justify-content:center; padding:12px; }
+    .modal-content { max-width:840px; width:100%; max-height:90vh; overflow-y:auto; background:var(--panel); border:1px solid #475569; border-radius:16px; padding:22px; text-align:center; }
+    .modal-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin:15px 0; }
+    .btn-secondary { background:#475569; padding:9px 18px; border-radius:8px; margin-top:8px; }
+    .btn-secondary:hover { background:#64748b; }
+    .btn-pass { background:#d97706; padding:8px 18px; border-radius:8px; margin-top:6px; }
+
+    #help-modal { z-index:200; }
+    .help-modal-box { max-width:980px; width:100%; max-height:90vh; display:flex; flex-direction:column; background:var(--panel); border:1px solid #475569; border-radius:16px; overflow:hidden; text-align:left; }
+    .help-header { display:flex; justify-content:space-between; align-items:center; padding:14px 20px; background:#131822; border-bottom:1px solid #334155; }
+    .help-header h2 { font-size:1.15rem; color:#f8fafc; }
+    .btn-close-x { background:#334155; color:#f1f5f9; border:none; border-radius:8px; padding:6px 12px; cursor:pointer; font-weight:bold; }
+    .btn-close-x:hover { background:#ef4444; }
+    .help-tabs { display:flex; gap:6px; padding:10px 20px 0; background:#131822; border-bottom:1px solid #334155; flex-wrap:wrap; }
+    .help-tab-btn { background:#1e293b; color:#94a3b8; padding:9px 16px; border-radius:8px 8px 0 0; border:1px solid #334155; border-bottom:none; font-size:0.88rem; }
+    .help-tab-btn.active { background:var(--panel); color:#60a5fa; border-color:#475569; }
+    .help-body { padding:18px 20px; overflow-y:auto; flex:1; }
+    .help-section { display:none; }
+    .help-section.active { display:block; }
+    .table-wrap { width:100%; overflow-x:auto; border-radius:10px; border:1px solid #334155; margin-top:8px; }
+    .help-table { width:100%; border-collapse:collapse; font-size:0.84rem; background:#131822; }
+    .help-table th { background:#1e293b; color:#cbd5e1; font-weight:bold; text-align:left; padding:10px 12px; border-bottom:2px solid #334155; white-space:nowrap; }
+    .help-table td { padding:9px 12px; border-bottom:1px solid #262f40; vertical-align:middle; line-height:1.45; }
+    .badge-type { display:inline-block; padding:2px 8px; border-radius:6px; font-size:0.74rem; font-weight:bold; white-space:nowrap; }
+    .b-rock { background:rgba(239,68,68,0.2); color:#fca5a5; border:1px solid #ef4444; }
+    .b-scissors { background:rgba(234,179,8,0.2); color:#fde047; border:1px solid #eab308; }
+    .b-paper { background:rgba(59,130,246,0.2); color:#93c5fd; border:1px solid #3b82f6; }
+    .b-special { background:rgba(168,85,247,0.2); color:#d8b4fe; border:1px solid #a855f7; }
+    .ct-pill { display:inline-block; background:#0f172a; color:#38bdf8; border:1px solid #0284c7; padding:2px 7px; border-radius:6px; font-weight:bold; font-size:0.78rem; white-space:nowrap; }
+    .lv2-text { color:#fbbf24; font-size:0.8rem; }
+    .filter-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-bottom:10px; background:#131822; padding:10px 12px; border-radius:10px; border:1px solid #283044; }
+    .filter-btns { display:flex; flex-wrap:wrap; gap:6px; }
+    .filter-btn { background:#262f40; color:#cbd5e1; padding:6px 11px; border-radius:6px; font-size:0.8rem; border:1px solid #334155; }
+    .filter-btn.active { background:#2563eb; color:#fff; border-color:#60a5fa; }
+    .search-input { background:#0f131a; color:#f1f5f9; border:1px solid #475569; border-radius:6px; padding:6px 10px; font-size:0.84rem; min-width:190px; }
+    .rule-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); gap:12px; margin-bottom:16px; }
+    .rule-card { background:#131822; border:1px solid #283044; border-radius:10px; padding:13px; }
+    .rule-card h3 { font-size:0.95rem; color:#60a5fa; margin-bottom:6px; }
+    .rule-card p, .rule-card li { font-size:0.83rem; color:#cbd5e1; line-height:1.5; }
+    .rule-card ul { padding-left:18px; }
+    .sub-heading { font-size:1rem; color:#f8fafc; margin:16px 0 6px; padding-left:8px; border-left:4px solid #3b82f6; }
+  </style>
+</head>
+<body>
+  <div class="top-header">
+    <h1>✊✌️🖐️ 逆転増え手じゃんけん ULTIMATE</h1>
+    <button type="button" id="btn-open-help" class="btn-util">📖 ルール・カード図鑑</button>
+  </div>
+
+  <!-- スタート画面 -->
+  <div id="start-screen">
+    <div class="mode-tabs">
+      <button type="button" class="mode-tab-btn active" data-mode="cpu">🤖 CPU対戦（1人用）</button>
+      <button type="button" class="mode-tab-btn" data-mode="p2p">⚡ P2P対戦（PeerJS ルームID）</button>
+    </div>
+
+    <div class="setting-group">
+      <span class="setting-label">👤 キャラクターを選択（全8種）</span>
+      <div id="char-options" class="char-grid"></div>
+    </div>
+
+    <div id="rule-settings-wrap">
+      <div class="setting-group">
+        <span class="setting-label">🌍 フィールド環境 <span id="guest-rule-note" style="display:none;font-size:0.75rem;color:#fbbf24;">（※部屋に入る場合はホストの設定が適用されます）</span></span>
+        <div class="option-row-4" id="env-options">
+          <button type="button" class="opt-btn active" data-env="random">🎲 ランダム変化</button>
+          <button type="button" class="opt-btn" data-env="normal">☀️ 平穏</button>
+          <button type="button" class="opt-btn" data-env="heat">🔥 灼熱</button>
+          <button type="button" class="opt-btn" data-env="haste">⚡ 加速</button>
+          <button type="button" class="opt-btn" data-env="fog">🌫️ 濃霧</button>
+          <button type="button" class="opt-btn" data-env="seal">⚖️ 封印</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <span class="setting-label">❤️ 初期体力（HP）</span>
+        <div class="option-row-4" id="hp-options">
+          <button type="button" class="opt-btn" data-val="3">3 (短期)</button>
+          <button type="button" class="opt-btn active" data-val="5">5 (標準)</button>
+          <button type="button" class="opt-btn" data-val="8">8 (長期)</button>
+          <button type="button" class="opt-btn" data-val="10">10 (持久)</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <span class="setting-label">⏳ 最大ターン数</span>
+        <div class="option-row-4" id="turn-options">
+          <button type="button" class="opt-btn active" data-val="0">無制限</button>
+          <button type="button" class="opt-btn" data-val="10">10T</button>
+          <button type="button" class="opt-btn" data-val="15">15T</button>
+          <button type="button" class="opt-btn" data-val="20">20T</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CPU対戦パネル -->
+    <div id="cpu-mode-panel">
+      <div class="diff-row">
+        <button type="button" class="diff-btn diff-easy" data-diff="easy">初級<span class="diff-desc">ランダム行動</span></button>
+        <button type="button" class="diff-btn diff-normal" data-diff="normal">中級<span class="diff-desc">バランス思考</span></button>
+        <button type="button" class="diff-btn diff-hard" data-diff="hard">上級<span class="diff-desc">コンボ＆メタ読み</span></button>
+      </div>
+    </div>
+
+    <!-- PeerJS P2P ロビーパネル -->
+    <div id="p2p-mode-panel" class="online-box" style="display:none;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+        <span style="font-weight:bold;color:#cbd5e1;">⚡ PeerJS P2Pルーム（ルームIDだけで接続）</span>
+        <span id="p2p-conn-status" class="status-pill">待機中</span>
+      </div>
+      <div style="margin-bottom:8px;">
+        <label style="display:block;font-size:0.8rem;color:#94a3b8;margin-bottom:4px;">プレイヤー名（最大12文字）</label>
+        <input type="text" id="p2p-player-name" class="online-input" maxlength="12" placeholder="プレイヤー名を入力">
+      </div>
+
+      <div id="p2p-lobby-actions" class="online-grid">
+        <div class="online-panel">
+          <div>
+            <h3>🏠 部屋を作る（ホスト）</h3>
+            <p style="font-size:0.78rem;color:#94a3b8;line-height:1.4;">上で選んだキャラ・環境・HP・ターン数の設定でルームを作成し、6桁のIDを発行します。</p>
+          </div>
+          <button type="button" id="btn-create-room" class="btn-primary">＋ ルームを作成する</button>
+        </div>
+        <div class="online-panel">
+          <div>
+            <h3>🚪 部屋に入る（ゲスト）</h3>
+            <p style="font-size:0.78rem;color:#94a3b8;line-height:1.4;margin-bottom:8px;">ホストから共有された6桁のルームIDを入力し、選んだキャラで参加します。</p>
+            <input type="text" id="input-room-id" class="online-input room-id-input" maxlength="6" placeholder="例: A7K9P2">
+          </div>
+          <button type="button" id="btn-join-room" class="btn-primary btn-join">→ ルームに参加する</button>
+        </div>
+      </div>
+
+      <div id="room-wait-box" class="room-wait-box">
+        <p style="font-size:0.88rem;color:#cbd5e1;">対戦相手に以下の6桁ルームIDを共有してください</p>
+        <div class="room-code-display">
+          <span id="display-room-code" class="room-code-text">------</span>
+          <button type="button" id="btn-copy-room" class="btn-copy">📋 コピー</button>
+        </div>
+        <p id="wait-status-text" style="font-size:0.86rem;color:#fbbf24;margin:6px 0;">⏳ 対戦相手の入室を待っています...</p>
+        <button type="button" id="btn-cancel-room" class="btn-secondary" style="font-size:0.82rem;padding:7px 14px;">ルームを閉じて戻る</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ゲーム画面 -->
+  <div id="game-screen">
+    <div class="world-bar">
+      <div>
+        <strong id="env-name">☀️ 平穏フィールド</strong> <span id="env-desc">特殊ルールなし</span>
+        <span id="p2p-room-badge" class="status-pill ready" style="display:none;margin-left:8px;">⚡ ルーム: ------</span>
+      </div>
+      <strong>⚡ あいこチャージ: <span id="charge-val">0</span></strong>
+    </div>
+
+    <div class="status-bar">
+      <div class="player-header">
+        <div>
+          <strong id="opp-name-label">🤖 CPU</strong> <span id="cpu-char-tag" class="char-tag"></span>
+          <span id="cpu-lock-tag" class="lock-tag" style="display:none;"></span>
+        </div>
+        <div class="hp-container">
+          <span>HP: <strong id="cpu-hp-text">5/5</strong></span>
+          <div class="hp-bar-bg"><div id="cpu-hp-bar" class="hp-bar-fill" style="width:100%"></div></div>
+        </div>
+      </div>
+      <div id="cpu-hand" class="hand-container"></div>
+    </div>
+
+    <div class="battle-arena">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong id="turn-label">ターン 1</strong>
+        <button type="button" id="btn-back-title" class="btn-secondary" style="margin-top:0;padding:6px 12px;font-size:0.82rem;">タイトル・ロビーへ戻る</button>
+      </div>
+      <div class="clash-display">
+        <div id="player-clash" class="clash-hand">あなた: ？</div>
+        <span>VS</span>
+        <div id="cpu-clash" class="clash-hand">CPU: ？</div>
+      </div>
+      <div id="p2p-status-banner" class="online-banner"></div>
+      <div id="pass-area" style="display:none">
+        <p>⚠️ 出せる手が1つもありません！</p>
+        <button type="button" id="btn-pass-turn" class="btn-pass">パスしてターンを進める（不戦敗）</button>
+      </div>
+
+      <!-- バトルログと独立したチャット欄 -->
+      <div class="arena-panels">
+        <div class="panel-box">
+          <div class="panel-box-title">
+            <span>📜 バトルログ</span>
+          </div>
+          <div id="battle-log" class="log-box"></div>
+        </div>
+
+        <div class="panel-box">
+          <div class="panel-box-title">
+            <span>💬 P2Pチャット</span>
+            <span id="chat-state-label" style="font-size:0.72rem;color:#64748b;">P2P接続時に利用可能</span>
+          </div>
+          <div id="p2p-chat-log" class="chat-log-box"></div>
+          <div class="quick-chat-row">
+            <button type="button" class="quick-chat-btn" data-quick="ナイス！">ナイス！</button>
+            <button type="button" class="quick-chat-btn" data-quick="読まれた！">読まれた！</button>
+            <button type="button" class="quick-chat-btn" data-quick="ドンマイ！">ドンマイ！</button>
+            <button type="button" class="quick-chat-btn" data-quick="もう1戦！">もう1戦！</button>
+          </div>
+          <form id="p2p-chat-form" class="chat-form">
+            <input type="text" id="p2p-chat-input" class="chat-input" maxlength="100" placeholder="メッセージを入力..." disabled>
+            <button type="button" id="btn-send-chat" class="chat-send-btn" disabled>送信</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div class="status-bar">
+      <div class="player-header">
+        <div>
+          <strong id="self-name-label">🧑 あなた</strong> <span id="player-char-tag" class="char-tag"></span>
+          <span id="player-lock-tag" class="lock-tag" style="display:none;"></span>
+        </div>
+        <div class="hp-container">
+          <span>HP: <strong id="player-hp-text">5/5</strong></span>
+          <div class="hp-bar-bg"><div id="player-hp-bar" class="hp-bar-fill" style="width:100%"></div></div>
+        </div>
+      </div>
+      <p style="font-size:0.85rem;color:#cbd5e1;">▼ 出すカードをクリック（手札: <span id="player-hand-count">3</span>/<span id="player-hand-max">6</span>）</p>
+      <div id="player-hand" class="hand-container"></div>
+    </div>
+  </div>
+
+  <!-- 敗北ボーナスモーダル -->
+  <div id="bonus-modal" class="modal-backdrop">
+    <div class="modal-content">
+      <h2>★ 敗北ボーナス！</h2>
+      <p style="font-size:0.85rem;color:#cbd5e1;margin-top:4px;">手札に追加するカードを選択（所持済みならLv.2に進化！）</p>
+      <div id="bonus-choices" class="modal-grid"></div>
+      <button type="button" id="btn-skip-bonus" class="btn-secondary">今回は追加しない（見送る）</button>
+    </div>
+  </div>
+
+  <!-- 手札入れ替えモーダル -->
+  <div id="discard-modal" class="modal-backdrop">
+    <div class="modal-content">
+      <h2>⚠️ 手札が上限です</h2>
+      <p style="font-size:0.85rem;color:#cbd5e1;margin-top:4px;">破棄して入れ替える手札を選択してください</p>
+      <div id="discard-choices" class="modal-grid"></div>
+      <button type="button" id="btn-cancel-discard" class="btn-secondary">入れ替えをやめる</button>
+    </div>
+  </div>
+
+  <!-- ゲームオーバーモーダル -->
+  <div id="gameover-modal" class="modal-backdrop">
+    <div class="modal-content">
+      <h2 id="gameover-title"></h2>
+      <p id="gameover-msg" style="margin:15px 0"></p>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+        <button type="button" id="btn-rematch" class="btn-primary" style="display:none;width:auto;padding:9px 20px;">🔄 同じ相手と再戦する</button>
+        <button type="button" id="btn-restart" class="btn-secondary">タイトルへ戻る</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-msg" class="toast-msg"></div>
+
+  <!-- ルール・カード図鑑モーダル -->
+  <div id="help-modal" class="modal-backdrop">
+    <div class="help-modal-box">
+      <div class="help-header">
+        <h2>📖 ルール・カード図鑑（ヘルプ）</h2>
+        <button type="button" id="btn-close-help" class="btn-close-x">✕ 閉じる</button>
+      </div>
+      <div class="help-tabs">
+        <button type="button" class="help-tab-btn active" data-tab="rules">📜 基本ルール</button>
+        <button type="button" class="help-tab-btn" data-tab="cards">🃏 カード一覧（全32種）</button>
+        <button type="button" class="help-tab-btn" data-tab="charenv">👤 キャラ＆環境</button>
+      </div>
+      <div class="help-body">
+        <div id="tab-rules" class="help-section active">
+          <div class="rule-grid">
+            <div class="rule-card">
+              <h3>⚔️ 勝利条件と基本相性</h3>
+              <ul>
+                <li>相手のHPを<strong>0以下</strong>にすると勝利。</li>
+                <li>最大ターン数設定時は終了時に<strong>HPが多い方</strong>が勝利（同点は引き分け）。</li>
+                <li>基本3すくみ：<strong>グー系 ＞ チョキ系 ＞ パー系 ＞ グー系</strong>。</li>
+                <li>同属性はパワーが高い方が勝ちます。</li>
+              </ul>
+            </div>
+            <div class="rule-card">
+              <h3>🌟 敗北ボーナス＆Lv.2進化</h3>
+              <ul>
+                <li>バトルに負けた側は特殊手から1枚選んで手札に追加できます。</li>
+                <li>所持済みカードを選ぶと<strong>Lv.2に進化</strong>します。</li>
+                <li>手札上限時は既存カードを1枚捨てて入れ替えられます。</li>
+              </ul>
+            </div>
+            <div class="rule-card">
+              <h3>⏳ クールタイム（CT）とパス</h3>
+              <ul>
+                <li>使ったカードはCTが発生し、毎ターン終了時にCTが減ります。</li>
+                <li>出せる手がない場合は<strong>パス</strong>となり1ダメージを受けます。</li>
+              </ul>
+            </div>
+            <div class="rule-card">
+              <h3>⚡ あいこチャージ＆行動固定</h3>
+              <ul>
+                <li>あいこになるたびチャージが+1され、次の勝利時に追加ダメージになります。</li>
+                <li>固定効果を受けた相手は指定属性のみ出せます（ブレイクパー・アンカーは無視可能）。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div id="tab-cards" class="help-section">
+          <div class="filter-bar">
+            <div class="filter-btns" id="card-type-filters">
+              <button type="button" class="filter-btn active" data-filter="all">すべて</button>
+              <button type="button" class="filter-btn" data-filter="rock">✊ グー系</button>
+              <button type="button" class="filter-btn" data-filter="scissors">✌️ チョキ系</button>
+              <button type="button" class="filter-btn" data-filter="paper">🖐️ パー系</button>
+              <button type="button" class="filter-btn" data-filter="special">✨ 特殊系</button>
+            </div>
+            <input type="text" id="card-search-input" class="search-input" placeholder="🔍 カード名・効果で検索...">
+          </div>
+          <div class="table-wrap">
+            <table class="help-table">
+              <thead>
+                <tr><th>カード名</th><th>属性</th><th>基本CT</th><th>通常効果（Lv.1）</th><th>Lv.2 強化内容</th></tr>
+              </thead>
+              <tbody id="help-card-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="tab-charenv" class="help-section">
+          <h3 class="sub-heading" style="margin-top:0;">👤 キャラクター一覧（全8種）</h3>
+          <div class="table-wrap">
+            <table class="help-table">
+              <thead><tr><th>キャラクター</th><th>手札上限</th><th>ボーナス枠</th><th>特徴</th></tr></thead>
+              <tbody id="help-char-tbody"></tbody>
+            </table>
+          </div>
+          <h3 class="sub-heading">🌍 フィールド環境一覧（全5種）</h3>
+          <div class="table-wrap">
+            <table class="help-table">
+              <thead><tr><th>環境名</th><th>特殊ルール効果</th></tr></thead>
+              <tbody id="help-env-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CHARACTERS = {
+      guardian:{name:"🛡️ ガーディアン",hpMod:2,maxHand:5,bonusChoices:3,desc:"初期HP+2 / 手札上限5枚"},
+      trickster:{name:"🃏 トリックスター",hpMod:0,maxHand:6,bonusChoices:4,desc:"敗北ボーナスが4択"},
+      chronomancer:{name:"⏳ クロノマンサー",hpMod:0,maxHand:6,bonusChoices:3,desc:"初期グーがクロックグー"},
+      berserker:{name:"🔥 バーサーカー",hpMod:0,maxHand:6,bonusChoices:3,desc:"HP2以下で攻撃+1"},
+      charger:{name:"⚡ チャージャー",hpMod:0,maxHand:6,bonusChoices:3,desc:"あいこチャージ+2"},
+      alchemist:{name:"🧪 アルケミスト",hpMod:0,maxHand:6,bonusChoices:3,desc:"特殊手を初期所持"},
+      vampire:{name:"🧛 ヴァンパイア",hpMod:0,maxHand:6,bonusChoices:3,desc:"2ダメ以上でHP回復"},
+      monk:{name:"🧘 モンク",hpMod:0,maxHand:6,bonusChoices:3,desc:"基本手のCTが0"}
+    };
+    const ENVIRONMENTS = {
+      normal:{name:"☀️ 平穏フィールド",desc:"特殊ルールなし"},
+      heat:{name:"🔥 灼熱フィールド",desc:"グー系の攻撃ダメージ+1"},
+      haste:{name:"⚡ 加速フィールド",desc:"毎ターンのCT減少量が2"},
+      fog:{name:"🌫️ 濃霧フィールド",desc:"相手のCTは見えません"},
+      seal:{name:"⚖️ 封印フィールド",desc:"特殊効果が無効"}
+    };
+
+    const HAND_DATA = {
+      "グー":{icon:"✊",type:"rock",power:1,damage:1,cooldown:1,desc:"通常のグー",lv2Desc:""},
+      "メタルグー":{icon:"🦾",type:"rock",power:2,damage:2,cooldown:2,desc:"チョキとグーに勝つ",lv2Desc:"ダメージ2（CT-1）"},
+      "ギャンブルグー":{icon:"🎲",type:"rock",power:1,damage:3,cooldown:3,desc:"勝利時3ダメージ、負け時被ダメ+1",lv2Desc:"勝利時4ダメージ"},
+      "クロックグー":{icon:"⏰",type:"rock",power:1,damage:1,cooldown:2,desc:"使用時に他カードのCTを短縮(-1)",lv2Desc:"他カードのCTを-2"},
+      "チャージグー":{icon:"🔋",type:"rock",power:1,damage:1,cooldown:2,desc:"使用時にあいこチャージ+1",lv2Desc:"使用時にあいこチャージ+2"},
+      "チェーングー":{icon:"⛓️",type:"rock",power:1,damage:1,cooldown:3,desc:"次の相手をグー系に固定",lv2Desc:"固定＋勝利時ダメージ2"},
+      "マグマグー":{icon:"🔥",type:"rock",power:1,damage:1,cooldown:3,isNew:true,desc:"灼熱環境でダメ+1。勝利時、相手最短CTカードのCT+1",lv2Desc:"基礎ダメ2＆勝利時に相手全体のCT+1"},
+      "シールドグー":{icon:"🛡️✊",type:"rock",power:1,damage:1,cooldown:2,isNew:true,desc:"負けた時に受けるダメージを1軽減（最低0）",lv2Desc:"被ダメ1軽減＋あいこでもHP1回復"},
+
+      "チョキ":{icon:"✌️",type:"scissors",power:1,damage:1,cooldown:1,desc:"通常のチョキ",lv2Desc:""},
+      "ダブルチョキ":{icon:"⚔️",type:"scissors",power:1,damage:2,cooldown:3,desc:"パーに勝つと2ダメージ",lv2Desc:"パーに勝つと3ダメージ"},
+      "カウンターチョキ":{icon:"⚡",type:"scissors",power:1,damage:1,cooldown:3,desc:"グー系に負けた時2ダメージ反射",lv2Desc:"グー系に負けた時3ダメージ反射"},
+      "リセットチョキ":{icon:"✨",type:"scissors",power:1,damage:1,cooldown:3,desc:"勝利時に自分の全CTを0",lv2Desc:"勝利時全CT0＋ダメージ2"},
+      "マグネットチョキ":{icon:"🧲",type:"scissors",power:1,damage:1,cooldown:3,desc:"次の相手をチョキ系に固定",lv2Desc:"固定＋勝利時ダメージ2"},
+      "スティールチョキ":{icon:"🦊",type:"scissors",power:1,damage:1,cooldown:3,desc:"勝利時相手全体のCTを+2延長",lv2Desc:"勝利時相手全体のCTを+3延長"},
+      "アサシンチョキ":{icon:"🗡️",type:"scissors",power:1,damage:1,cooldown:3,isNew:true,desc:"相手HPが自分より多い場合、勝利ダメ+1",lv2Desc:"相手HPが自分以上なら勝利ダメ+2"},
+      "ミラージュチョキ":{icon:"🌀",type:"scissors",power:1,damage:1,cooldown:2,isNew:true,desc:"勝利時、ランダムな手札1枚のCTを0にする",lv2Desc:"CT-1短縮＋勝利時に手札1枚のCTを0"},
+
+      "パー":{icon:"🖐️",type:"paper",power:1,damage:1,cooldown:1,desc:"通常のパー",lv2Desc:""},
+      "トゲパー":{icon:"🌵",type:"paper",power:1,damage:1,cooldown:2,desc:"負けても1ダメージ反撃",lv2Desc:"反撃ダメージ2"},
+      "ヒールパー":{icon:"💚",type:"paper",power:1,damage:1,cooldown:3,desc:"勝利時HP1回復",lv2Desc:"勝利時HP2回復"},
+      "フリーズパー":{icon:"❄️",type:"paper",power:1,damage:1,cooldown:2,desc:"使用時に相手全体のCTを+1延長",lv2Desc:"使用時に相手全体のCTを+2延長"},
+      "ブレイクパー":{icon:"💥",type:"paper",power:1,damage:1,cooldown:2,desc:"固定無視（固定中勝利でダメ+1）",lv2Desc:"固定無視＋固定中勝利で3ダメージ"},
+      "ウェーブパー":{icon:"🌊",type:"paper",power:1,damage:1,cooldown:3,isNew:true,desc:"次のターン、相手をパー系に固定",lv2Desc:"固定＋勝利時ダメージ2"},
+      "ドレインパー":{icon:"🦇",type:"paper",power:1,damage:1,cooldown:3,isNew:true,desc:"勝利時、与ダメの半分（切上・最大2）回復",lv2Desc:"CT-1短縮＋最大3までHP回復"},
+
+      "バリア":{icon:"🛡️",type:"special",power:0,damage:0,cooldown:2,desc:"受けるダメージを0にする",lv2Desc:"ダメージ0＋HP1回復"},
+      "ミラー":{icon:"🪞",type:"special",power:0,damage:0,cooldown:2,desc:"強制的にあいこ",lv2Desc:"あいこ＋チャージ+1"},
+      "ボム":{icon:"💣",type:"special",power:0,damage:1,cooldown:3,desc:"必ず勝つが自分も1ダメージ",lv2Desc:"相手へ2ダメージ（自分1ダメージ）"},
+      "アンカー":{icon:"⚓",type:"special",power:0,damage:1,cooldown:2,desc:"固定無視＋特殊無効＋相手1ダメ",lv2Desc:"固定無視＋特殊無効＋相手2ダメ"},
+      "呪いの人形":{icon:"🩸",type:"special",power:0,damage:2,cooldown:3,desc:"自分1・相手2ダメージ",lv2Desc:"自分1・相手3ダメージ"},
+      "ファントム":{icon:"🎭",type:"special",power:0,damage:0,cooldown:3,desc:"相手の手に変身してバトル",lv2Desc:"変身＋与ダメ・回復+1"},
+      "イージス":{icon:"🔰",type:"special",power:0,damage:0,cooldown:3,isNew:true,desc:"ダメ無効＋次ターン相手をランダム固定",lv2Desc:"ダメ無効＋ランダム固定＋HP1回復"},
+      "カオスダイス":{icon:"🎰",type:"special",power:0,damage:2,cooldown:3,isNew:true,desc:"50%で相手2ダメ、50%で自分1ダメ",lv2Desc:"65%で相手3ダメ、35%で自分1ダメ"}
+    };
+
+    const SPECIAL_POOL = Object.keys(HAND_DATA).filter(k => !["グー","チョキ","パー"].includes(k));
+    const TYPE_JP = {rock:"グー系",scissors:"チョキ系",paper:"パー系",special:"特殊系"};
+    const TYPE_ORDER = {rock:1, scissors:2, paper:3, special:4};
+    const BASIC_HANDS = ["グー", "チョキ", "パー"];
+    const LV2_CD_REDUCED = [
+      "メタルグー","ダブルチョキ","ヒールパー","バリア","カウンターチョキ",
+      "ミラー","リセットチョキ","チェーングー","マグネットチョキ","ブレイクパー",
+      "アンカー","呪いの人形","ミラージュチョキ","ドレインパー"
+    ];
+
+    let config = { char:"guardian", envMode:"random", maxHp:5, maxTurns:0 };
+    let state = {};
+    let helpFilterType = "all", helpSearchQuery = "";
+
+    /* --- PeerJS P2P 管理 --- */
+    const PEER_PREFIX = "SJNKN26-";
+    const p2p = {
+      active: false,
+      role: null, // "host" | "guest"
+      roomCode: null,
+      peer: null,
+      conn: null,
+      playerName: "",
+      oppName: "対戦相手",
+      guestCharKey: "guardian",
+      myMove: null,
+      oppMove: null,
+      resolving: false,
+      rematchRequested: false,
+      oppRematchRequested: false,
+      lastChatSentAt: 0
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById("toast-msg");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => { el.style.display = "none"; }, 2600);
+    }
+
+    function generateDefaultName() {
+      const adjs = ["疾風の", "不屈の", "閃光の", "逆転の", "策略の", "伝説の", "鋼鉄の", "幻影の"];
+      const nouns = ["ジャンケナー", "チャレンジャー", "マスター", "ストラテジスト", "ファイター", "プレイヤー"];
+      return adjs[Math.floor(Math.random() * adjs.length)] + nouns[Math.floor(Math.random() * nouns.length)];
+    }
+
+    function generateRoomCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let code = "";
+      for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    function sanitizeName(raw) {
+      const t = (raw || "").trim().slice(0, 12);
+      return t || generateDefaultName();
+    }
+
+    function setP2pStatus(text, cls = "") {
+      const el = document.getElementById("p2p-conn-status");
+      if (!el) return;
+      el.textContent = text;
+      el.className = "status-pill" + (cls ? " " + cls : "");
+    }
+
+    function setP2pBanner(text) {
+      const el = document.getElementById("p2p-status-banner");
+      if (!el) return;
+      if (!text) el.style.display = "none";
+      else { el.textContent = text; el.style.display = "block"; }
+    }
+
+    function updateChatUiAvailability() {
+      const connected = Boolean(p2p.conn && p2p.conn.open);
+      const input = document.getElementById("p2p-chat-input");
+      const sendBtn = document.getElementById("btn-send-chat");
+      const stateLabel = document.getElementById("chat-state-label");
+      const quickBtns = document.querySelectorAll(".quick-chat-btn");
+
+      if (input) input.disabled = !connected;
+      if (sendBtn) sendBtn.disabled = !connected;
+      quickBtns.forEach(b => { b.disabled = !connected; });
+      if (stateLabel) {
+        stateLabel.textContent = connected ? `● ${p2p.oppName} と接続中` : "P2P接続時に利用可能";
+        stateLabel.style.color = connected ? "#34d399" : "#64748b";
+      }
+    }
+
+    function appendChatMessage(senderName, text, isSelf) {
+      const box = document.getElementById("p2p-chat-log");
+      if (!box) return;
+      const line = document.createElement("div");
+      line.className = "chat-line" + (isSelf ? "" : " opp");
+
+      const senderSpan = document.createElement("span");
+      senderSpan.className = "chat-sender";
+      senderSpan.textContent = isSelf ? `あなた (${senderName})` : senderName;
+
+      const bodySpan = document.createElement("span");
+      bodySpan.textContent = text;
+
+      line.appendChild(senderSpan);
+      line.appendChild(bodySpan);
+      box.appendChild(line);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function sendChatText(rawText) {
+      const text = (rawText || "").trim().slice(0, 100);
+      if (!text) return;
+      if (!p2p.conn || !p2p.conn.open) {
+        showToast("P2P接続中のみチャットを送信できます。");
+        return;
+      }
+      const now = Date.now();
+      if (now - p2p.lastChatSentAt < 350) return;
+      p2p.lastChatSentAt = now;
+
+      const sender = p2p.playerName || "プレイヤー";
+      sendP2p({ type: "chat", sender, text });
+      appendChatMessage(sender, text, true);
+    }
+
+    function sendP2p(payload) {
+      if (p2p.conn && p2p.conn.open) {
+        p2p.conn.send(payload);
+      }
+    }
+
+    function attachConnection(conn) {
+      p2p.conn = conn;
+      conn.on("open", () => {
+        setP2pStatus("● P2P接続完了", "ready");
+        updateChatUiAvailability();
+        if (p2p.role === "guest") {
+          sendP2p({
+            type: "hello",
+            name: p2p.playerName,
+            charKey: config.char
+          });
+        }
+      });
+      conn.on("data", (msg) => {
+        handleP2pMessage(msg);
+      });
+      conn.on("close", () => {
+        updateChatUiAvailability();
+        if (p2p.active || document.getElementById("room-wait-box").style.display === "block") {
+          handlePeerDisconnected();
+        }
+      });
+      conn.on("error", (err) => {
+        console.error("PeerJS conn error:", err);
+        showToast("通信エラーが発生しました。");
+      });
+    }
+
+    function createPeerRoom() {
+      if (typeof Peer === "undefined") {
+        showToast("PeerJSの読み込みに失敗しました。ネット接続をご確認ください。");
+        return;
+      }
+      cleanupPeerOnly();
+      const code = generateRoomCode();
+      p2p.role = "host";
+      p2p.roomCode = code;
+      p2p.playerName = sanitizeName(document.getElementById("p2p-player-name").value);
+      document.getElementById("p2p-player-name").value = p2p.playerName;
+
+      const btn = document.getElementById("btn-create-room");
+      btn.disabled = true;
+      setP2pStatus("ルーム作成中...");
+
+      const peer = new Peer(PEER_PREFIX + code);
+      p2p.peer = peer;
+
+      peer.on("open", () => {
+        btn.disabled = false;
+        setP2pStatus("相手待ち", "ready");
+        document.getElementById("p2p-lobby-actions").style.display = "none";
+        document.getElementById("room-wait-box").style.display = "block";
+        document.getElementById("display-room-code").textContent = code;
+        document.getElementById("wait-status-text").textContent = "⏳ 対戦相手の入室を待っています...";
+      });
+
+      peer.on("connection", (conn) => {
+        if (p2p.conn && p2p.conn.open) {
+          conn.close();
+          return;
+        }
+        document.getElementById("wait-status-text").textContent = "⚡ 相手が接続しました！対戦を準備中...";
+        attachConnection(conn);
+      });
+
+      peer.on("error", (err) => {
+        btn.disabled = false;
+        console.error("Host Peer error:", err);
+        setP2pStatus("接続エラー", "error");
+        showToast("ルーム作成に失敗しました。再度お試しください。");
+      });
+    }
+
+    function joinPeerRoom() {
+      if (typeof Peer === "undefined") {
+        showToast("PeerJSの読み込みに失敗しました。ネット接続をご確認ください。");
+        return;
+      }
+      const raw = (document.getElementById("input-room-id").value || "").trim().toUpperCase();
+      if (raw.length < 4) {
+        showToast("6桁のルームIDを入力してください。");
+        return;
+      }
+      cleanupPeerOnly();
+      p2p.role = "guest";
+      p2p.roomCode = raw;
+      p2p.playerName = sanitizeName(document.getElementById("p2p-player-name").value);
+      document.getElementById("p2p-player-name").value = p2p.playerName;
+
+      const btn = document.getElementById("btn-join-room");
+      btn.disabled = true;
+      setP2pStatus("ルームに接続中...");
+
+      const peer = new Peer();
+      p2p.peer = peer;
+
+      peer.on("open", () => {
+        const conn = peer.connect(PEER_PREFIX + raw, { reliable: true });
+        attachConnection(conn);
+        setTimeout(() => {
+          if (!conn.open) {
+            btn.disabled = false;
+            setP2pStatus("接続失敗", "error");
+            showToast("ルームが見つからないか接続できませんでした。");
+          }
+        }, 6000);
+      });
+
+      peer.on("error", (err) => {
+        btn.disabled = false;
+        console.error("Guest Peer error:", err);
+        setP2pStatus("接続エラー", "error");
+        showToast("ルームへの参加に失敗しました。");
+      });
+    }
+
+    function hostSendMatchStart() {
+      const hCharKey = config.char;
+      const gCharKey = p2p.guestCharKey || "guardian";
+      const hChar = CHARACTERS[hCharKey];
+      const gChar = CHARACTERS[gCharKey];
+      const env = config.envMode === "random"
+        ? Object.keys(ENVIRONMENTS)[Math.floor(Math.random() * Object.keys(ENVIRONMENTS).length)]
+        : config.envMode;
+
+      const initPayload = {
+        type: "matchStart",
+        roomCode: p2p.roomCode,
+        envMode: config.envMode,
+        env,
+        maxTurns: config.maxTurns,
+        host: {
+          name: p2p.playerName,
+          charKey: hCharKey,
+          hp: config.maxHp + hChar.hpMod,
+          maxHp: config.maxHp + hChar.hpMod,
+          maxHand: hChar.maxHand,
+          deck: initialDeck(hCharKey)
+        },
+        guest: {
+          name: p2p.oppName,
+          charKey: gCharKey,
+          hp: config.maxHp + gChar.hpMod,
+          maxHp: config.maxHp + gChar.hpMod,
+          maxHand: gChar.maxHand,
+          deck: initialDeck(gCharKey)
+        }
+      };
+      sendP2p(initPayload);
+      applyMatchStartAsHost(initPayload);
+    }
+
+    function applyMatchStartAsHost(payload) {
+      p2p.active = true;
+      p2p.myMove = null;
+      p2p.oppMove = null;
+      p2p.resolving = false;
+      p2p.rematchRequested = false;
+      p2p.oppRematchRequested = false;
+
+      state = {
+        difficulty: "p2p",
+        pCharKey: payload.host.charKey,
+        cCharKey: payload.guest.charKey,
+        pMaxHp: payload.host.maxHp,
+        cMaxHp: payload.guest.maxHp,
+        pMaxHand: payload.host.maxHand,
+        cMaxHand: payload.guest.maxHand,
+        pHp: payload.host.hp,
+        cHp: payload.guest.hp,
+        pDeck: payload.host.deck,
+        cDeck: payload.guest.deck,
+        pLock: null,
+        cLock: null,
+        turn: 1,
+        charge: 0,
+        envMode: payload.envMode,
+        env: payload.env,
+        maxTurns: payload.maxTurns,
+        pending: null,
+        isInputLocked: false
+      };
+
+      enterBattleUi(payload.host.name, payload.guest.name, payload.roomCode);
+      addLog(`=== P2P対戦開始！${payload.host.name} vs ${payload.guest.name} ===`, "#60a5fa");
+      render();
+    }
+
+    function applyMatchStartAsGuest(payload) {
+      p2p.active = true;
+      p2p.roomCode = payload.roomCode;
+      p2p.myMove = null;
+      p2p.oppMove = null;
+      p2p.resolving = false;
+      p2p.rematchRequested = false;
+      p2p.oppRematchRequested = false;
+      p2p.oppName = payload.host.name;
+
+      state = {
+        difficulty: "p2p",
+        pCharKey: payload.guest.charKey,
+        cCharKey: payload.host.charKey,
+        pMaxHp: payload.guest.maxHp,
+        cMaxHp: payload.host.maxHp,
+        pMaxHand: payload.guest.maxHand,
+        cMaxHand: payload.host.maxHand,
+        pHp: payload.guest.hp,
+        cHp: payload.host.hp,
+        pDeck: payload.guest.deck,
+        cDeck: payload.host.deck,
+        pLock: null,
+        cLock: null,
+        turn: 1,
+        charge: 0,
+        envMode: payload.envMode,
+        env: payload.env,
+        maxTurns: payload.maxTurns,
+        pending: null,
+        isInputLocked: false
+      };
+
+      enterBattleUi(payload.guest.name, payload.host.name, payload.roomCode);
+      addLog(`=== P2P対戦開始！${payload.guest.name} vs ${payload.host.name} ===`, "#60a5fa");
+      render();
+    }
+
+    function enterBattleUi(myLabel, oppLabel, code) {
+      document.getElementById("start-screen").style.display = "none";
+      document.getElementById("game-screen").style.display = "flex";
+      ["bonus-modal", "discard-modal", "gameover-modal"].forEach(id => document.getElementById(id).style.display = "none");
+      document.getElementById("battle-log").innerHTML = "";
+      document.getElementById("p2p-chat-log").innerHTML = "";
+      const badge = document.getElementById("p2p-room-badge");
+      badge.style.display = "inline-block";
+      badge.textContent = `⚡ ルーム: ${code || "------"}`;
+      document.getElementById("p2p-status-banner").style.display = "none";
+      document.getElementById("self-name-label").textContent = `🧑 ${myLabel} (あなた)`;
+      document.getElementById("opp-name-label").textContent = `👤 ${oppLabel}`;
+      document.getElementById("player-clash").textContent = `${myLabel}: ？`;
+      document.getElementById("cpu-clash").textContent = `${oppLabel}: ？`;
+      updateChatUiAvailability();
+    }
+
+    function handleP2pMessage(msg) {
+      if (msg.type === "chat") {
+        const sender = sanitizeName(msg.sender || p2p.oppName);
+        const text = String(msg.text || "").trim().slice(0, 100);
+        if (text) appendChatMessage(sender, text, false);
+        return;
+      }
+      if (msg.type === "hello" && p2p.role === "host") {
+        p2p.oppName = sanitizeName(msg.name);
+        p2p.guestCharKey = msg.charKey || "guardian";
+        hostSendMatchStart();
+      } else if (msg.type === "matchStart") {
+        applyMatchStartAsGuest(msg);
+      } else if (msg.type === "move") {
+        p2p.oppMove = msg.index;
+        if (p2p.role === "host") {
+          if (p2p.myMove !== null && p2p.oppMove !== null && !p2p.resolving) {
+            hostResolveP2pTurn();
+          } else {
+            setP2pBanner(`⚡ ${p2p.oppName} は手を選び終えました！あなたの番です。`);
+          }
+        }
+      } else if (msg.type === "turnResult") {
+        state.pHp = msg.guest.hp;
+        state.cHp = msg.host.hp;
+        state.pDeck = msg.guest.deck;
+        state.cDeck = msg.host.deck;
+        state.pLock = msg.guest.lock;
+        state.cLock = msg.host.lock;
+        state.charge = msg.charge;
+        state.turn = msg.turn;
+
+        document.getElementById("player-clash").textContent = `${p2p.playerName}: ${msg.guestClashText}`;
+        document.getElementById("cpu-clash").textContent = `${p2p.oppName}: ${msg.hostClashText}`;
+        (msg.logs || []).forEach(l => addLog(l.text, l.color || "#f1f5f9"));
+        render();
+
+        if (msg.gameOver) {
+          state.isInputLocked = true;
+          setP2pBanner("");
+          showGameOver(Boolean(msg.timeUp));
+          return;
+        }
+
+        if (msg.bonusFor === "guest") {
+          setP2pBanner("★ 敗北ボーナスを選択してください！");
+          openBonusModal();
+        } else if (msg.bonusFor === "host") {
+          state.isInputLocked = true;
+          setP2pBanner(`⏳ ${p2p.oppName} が敗北ボーナスを選択しています...`);
+        } else {
+          p2p.myMove = null;
+          p2p.oppMove = null;
+          state.isInputLocked = false;
+          setP2pBanner("");
+        }
+      } else if (msg.type === "bonusDone") {
+        if (p2p.role === "host") {
+          state.cDeck = msg.deck;
+          (msg.logs || []).forEach(l => addLog(l.text, l.color || "#fbbf24"));
+          state.turn += 1;
+          p2p.myMove = null;
+          p2p.oppMove = null;
+          state.isInputLocked = false;
+          setP2pBanner("");
+          render();
+          sendP2p({
+            type: "nextTurn",
+            turn: state.turn,
+            hostDeck: state.pDeck,
+            guestDeck: state.cDeck,
+            logs: msg.logs || []
+          });
+        }
+      } else if (msg.type === "nextTurn") {
+        state.turn = msg.turn;
+        state.pDeck = msg.guestDeck;
+        state.cDeck = msg.hostDeck;
+        (msg.logs || []).forEach(l => addLog(l.text, l.color || "#fbbf24"));
+        p2p.myMove = null;
+        p2p.oppMove = null;
+        state.isInputLocked = false;
+        setP2pBanner("");
+        render();
+      } else if (msg.type === "rematchRequest") {
+        p2p.oppRematchRequested = true;
+        const btn = document.getElementById("btn-rematch");
+        if (!p2p.rematchRequested) {
+          btn.disabled = false;
+          btn.textContent = `🔥 ${p2p.oppName}が再戦を希望！（クリックで開始）`;
+        } else if (p2p.role === "host") {
+          hostSendMatchStart();
+        }
+      } else if (msg.type === "leave") {
+        handlePeerDisconnected();
+      }
+    }
+
+    function handlePeerDisconnected() {
+      p2p.active = false;
+      state.isInputLocked = true;
+      updateChatUiAvailability();
+      setP2pBanner(`⚠️ ${p2p.oppName} とのP2P接続が切れました。`);
+      document.getElementById("room-wait-box").style.display = "none";
+      document.getElementById("p2p-lobby-actions").style.display = "grid";
+      document.getElementById("gameover-title").textContent = "🔌 相手が切断しました";
+      document.getElementById("gameover-title").style.color = "#fbbf24";
+      document.getElementById("gameover-msg").textContent = "対戦相手との通信が終了しました。";
+      document.getElementById("btn-rematch").style.display = "none";
+      document.getElementById("gameover-modal").style.display = "flex";
+    }
+
+    function cleanupPeerOnly() {
+      if (p2p.conn && p2p.conn.open) {
+        try { p2p.conn.send({ type: "leave" }); } catch (e) {}
+      }
+      if (p2p.conn) { try { p2p.conn.close(); } catch (e) {} }
+      if (p2p.peer) { try { p2p.peer.destroy(); } catch (e) {} }
+      p2p.conn = null;
+      p2p.peer = null;
+      updateChatUiAvailability();
+    }
+
+    function leaveP2p(returnToTitle) {
+      cleanupPeerOnly();
+      p2p.active = false;
+      p2p.role = null;
+      p2p.roomCode = null;
+      p2p.myMove = null;
+      p2p.oppMove = null;
+      setP2pStatus("待機中");
+      document.getElementById("p2p-room-badge").style.display = "none";
+      document.getElementById("room-wait-box").style.display = "none";
+      document.getElementById("p2p-lobby-actions").style.display = "grid";
+      if (returnToTitle) resetToTitle();
+    }
+
+    /* --- UI初期化 --- */
+    document.addEventListener("DOMContentLoaded", () => {
+      const charGrid = document.getElementById("char-options");
+      Object.entries(CHARACTERS).forEach(([key, c], i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "char-btn" + (i === 0 ? " active" : "");
+        b.dataset.char = key;
+        b.innerHTML = `<span class="char-name">${c.name}</span><span class="char-desc">${c.desc}</span>`;
+        b.addEventListener("click", () => {
+          config.char = key;
+          document.querySelectorAll(".char-btn").forEach(x => x.classList.remove("active"));
+          b.classList.add("active");
+        });
+        charGrid.appendChild(b);
+      });
+
+      [["#env-options","envMode","env"],["#hp-options","maxHp","val"],["#turn-options","maxTurns","val"]].forEach(([sel,key,data]) => {
+        document.querySelectorAll(`${sel} .opt-btn`).forEach(btn => btn.addEventListener("click", () => {
+          config[key] = data === "val" ? Number(btn.dataset[data]) : btn.dataset[data];
+          document.querySelectorAll(`${sel} .opt-btn`).forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+        }));
+      });
+
+      document.querySelectorAll(".diff-btn").forEach(b => b.addEventListener("click", () => startGame(b.dataset.diff)));
+
+      document.querySelectorAll(".mode-tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".mode-tab-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          const isP2p = btn.dataset.mode === "p2p";
+          document.getElementById("cpu-mode-panel").style.display = isP2p ? "none" : "block";
+          document.getElementById("p2p-mode-panel").style.display = isP2p ? "block" : "none";
+          document.getElementById("guest-rule-note").style.display = isP2p ? "inline" : "none";
+        });
+      });
+
+      document.getElementById("p2p-player-name").value = generateDefaultName();
+      document.getElementById("btn-create-room").addEventListener("click", createPeerRoom);
+      document.getElementById("btn-join-room").addEventListener("click", joinPeerRoom);
+      document.getElementById("btn-cancel-room").addEventListener("click", () => leaveP2p(false));
+      document.getElementById("btn-copy-room").addEventListener("click", () => {
+        if (!p2p.roomCode) return;
+        navigator.clipboard?.writeText(p2p.roomCode).catch(() => {});
+        showToast(`ルームID「${p2p.roomCode}」をコピーしました！`);
+      });
+
+      // チャット送信イベント
+      const chatForm = document.getElementById("p2p-chat-form");
+      const chatInput = document.getElementById("p2p-chat-input");
+      const chatSendBtn = document.getElementById("btn-send-chat");
+      const triggerChatSend = () => {
+        const val = chatInput.value;
+        chatInput.value = "";
+        sendChatText(val);
+      };
+      chatForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        triggerChatSend();
+      });
+      chatSendBtn.addEventListener("click", triggerChatSend);
+      document.querySelectorAll(".quick-chat-btn").forEach(btn => {
+        btn.addEventListener("click", () => sendChatText(btn.dataset.quick));
+      });
+      updateChatUiAvailability();
+
+      document.getElementById("btn-back-title").addEventListener("click", () => {
+        if (p2p.active) leaveP2p(true);
+        else resetToTitle();
+      });
+      document.getElementById("btn-restart").addEventListener("click", () => {
+        if (p2p.active) leaveP2p(true);
+        else resetToTitle();
+      });
+      document.getElementById("btn-rematch").addEventListener("click", () => {
+        if (!p2p.active) return;
+        p2p.rematchRequested = true;
+        const btn = document.getElementById("btn-rematch");
+        btn.disabled = true;
+        btn.textContent = "⏳ 相手の再戦承諾を待っています...";
+        sendP2p({ type: "rematchRequest" });
+        if (p2p.role === "host" && p2p.oppRematchRequested) {
+          hostSendMatchStart();
+        }
+      });
+
+      document.getElementById("btn-pass-turn").addEventListener("click", () => playTurn(-1));
+      document.getElementById("btn-skip-bonus").addEventListener("click", skipBonus);
+      document.getElementById("btn-cancel-discard").addEventListener("click", cancelDiscard);
+
+      initHelpModal();
+    });
+
+    /* --- ヘルプモーダル --- */
+    function initHelpModal() {
+      const helpModal = document.getElementById("help-modal");
+      document.getElementById("btn-open-help").addEventListener("click", () => helpModal.style.display = "flex");
+      document.getElementById("btn-close-help").addEventListener("click", () => helpModal.style.display = "none");
+      helpModal.addEventListener("click", (e) => { if (e.target === helpModal) helpModal.style.display = "none"; });
+
+      document.querySelectorAll(".help-tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".help-tab-btn").forEach(b => b.classList.remove("active"));
+          document.querySelectorAll(".help-section").forEach(s => s.classList.remove("active"));
+          btn.classList.add("active");
+          document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+        });
+      });
+
+      document.querySelectorAll("#card-type-filters .filter-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#card-type-filters .filter-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          helpFilterType = btn.dataset.filter;
+          renderHelpCards();
+        });
+      });
+
+      document.getElementById("card-search-input").addEventListener("input", (e) => {
+        helpSearchQuery = e.target.value.trim().toLowerCase();
+        renderHelpCards();
+      });
+
+      renderHelpCards();
+      renderHelpCharAndEnv();
+    }
+
+    function renderHelpCards() {
+      const tbody = document.getElementById("help-card-tbody");
+      tbody.innerHTML = "";
+      const entries = Object.entries(HAND_DATA).sort(([a, da], [b, db]) => {
+        const od = (TYPE_ORDER[da.type] || 99) - (TYPE_ORDER[db.type] || 99);
+        if (od !== 0) return od;
+        return (BASIC_HANDS.includes(a) ? 0 : 1) - (BASIC_HANDS.includes(b) ? 0 : 1);
+      });
+      entries.forEach(([name, data]) => {
+        if (helpFilterType !== "all" && data.type !== helpFilterType) return;
+        const lv2 = BASIC_HANDS.includes(name) ? "―（基本手）" : (data.lv2Desc || "基本性能維持");
+        const q = `${name} ${TYPE_JP[data.type]} ${data.desc} ${lv2}`.toLowerCase();
+        if (helpSearchQuery && !q.includes(helpSearchQuery)) return;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${data.icon} ${name}</strong>${data.isNew ? '<span class="new-badge" style="margin-left:5px;">NEW</span>' : ''}</td>
+          <td><span class="badge-type b-${data.type}">${TYPE_JP[data.type]}</span></td>
+          <td><span class="ct-pill">CT ${data.cooldown}T</span></td>
+          <td>${data.desc}</td>
+          <td><span class="lv2-text">${lv2}</span></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderHelpCharAndEnv() {
+      const ct = document.getElementById("help-char-tbody");
+      ct.innerHTML = "";
+      Object.values(CHARACTERS).forEach(c => {
+        ct.innerHTML += `<tr><td><strong style="color:#fbbf24;">${c.name}</strong></td><td>${c.maxHand}枚</td><td>${c.bonusChoices}択</td><td>${c.desc}</td></tr>`;
+      });
+      const et = document.getElementById("help-env-tbody");
+      et.innerHTML = "";
+      Object.values(ENVIRONMENTS).forEach(e => {
+        et.innerHTML += `<tr><td><strong>${e.name}</strong></td><td>${e.desc}</td></tr>`;
+      });
+    }
+
+    /* --- バトルコアロジック --- */
+    function cooldown(card, charKey) {
+      if (charKey === "monk" && BASIC_HANDS.includes(card.name)) return 0;
+      let cd = HAND_DATA[card.name].cooldown;
+      if (card.lv >= 2 && LV2_CD_REDUCED.includes(card.name)) cd = Math.max(1, cd - 1);
+      return cd;
+    }
+
+    function canPlayCard(card, lock) {
+      if (card.ct > 0) return false;
+      if (!lock) return true;
+      if (card.name === "ブレイクパー" || card.name === "アンカー") return true;
+      return HAND_DATA[card.name].type === lock;
+    }
+
+    function playable(deck, lock) {
+      return deck.filter(c => canPlayCard(c, lock));
+    }
+
+    function addLog(text, color = "#f1f5f9") {
+      const box = document.getElementById("battle-log");
+      const div = document.createElement("div");
+      div.className = "log-entry";
+      div.style.color = color;
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function initialDeck(charKey) {
+      const deck = [
+        { name: charKey === "chronomancer" ? "クロックグー" : "グー", lv: 1, ct: 0 },
+        { name: "チョキ", lv: 1, ct: 0 },
+        { name: "パー", lv: 1, ct: 0 }
+      ];
+      if (charKey === "alchemist") {
+        const n = SPECIAL_POOL[Math.floor(Math.random() * SPECIAL_POOL.length)];
+        deck.push({ name: n, lv: 1, ct: 0 });
+      }
+      return deck;
+    }
+
+    function startGame(difficulty) {
+      p2p.active = false;
+      updateChatUiAvailability();
+      document.getElementById("p2p-room-badge").style.display = "none";
+      document.getElementById("p2p-status-banner").style.display = "none";
+      document.getElementById("btn-rematch").style.display = "none";
+      document.getElementById("self-name-label").textContent = "🧑 あなた";
+      document.getElementById("opp-name-label").textContent = "🤖 CPU";
+
+      const pChar = CHARACTERS[config.char];
+      const charKeys = Object.keys(CHARACTERS);
+      const cKey = charKeys[Math.floor(Math.random() * charKeys.length)];
+      const cChar = CHARACTERS[cKey];
+      const env = config.envMode === "random"
+        ? Object.keys(ENVIRONMENTS)[Math.floor(Math.random() * Object.keys(ENVIRONMENTS).length)]
+        : config.envMode;
+
+      state = {
+        difficulty,
+        pCharKey: config.char,
+        cCharKey: cKey,
+        pMaxHp: config.maxHp + pChar.hpMod,
+        cMaxHp: config.maxHp + cChar.hpMod,
+        pMaxHand: pChar.maxHand,
+        cMaxHand: cChar.maxHand,
+        pHp: config.maxHp + pChar.hpMod,
+        cHp: config.maxHp + cChar.hpMod,
+        pDeck: initialDeck(config.char),
+        cDeck: initialDeck(cKey),
+        pLock: null,
+        cLock: null,
+        turn: 1,
+        charge: 0,
+        envMode: config.envMode,
+        env,
+        maxTurns: config.maxTurns,
+        pending: null,
+        isInputLocked: false
+      };
+
+      document.getElementById("player-char-tag").textContent = pChar.name;
+      document.getElementById("cpu-char-tag").textContent = cChar.name;
+      document.getElementById("start-screen").style.display = "none";
+      document.getElementById("game-screen").style.display = "flex";
+      ["bonus-modal", "discard-modal", "gameover-modal"].forEach(id => document.getElementById(id).style.display = "none");
+      document.getElementById("battle-log").innerHTML = "";
+      document.getElementById("p2p-chat-log").innerHTML = "";
+      document.getElementById("player-clash").textContent = "あなた: ？";
+      document.getElementById("cpu-clash").textContent = "CPU: ？";
+      addLog(`=== バトル開始！あなた:${pChar.name} vs CPU:${cChar.name} ===`);
+      render();
+    }
+
+    function resetToTitle() {
+      document.getElementById("game-screen").style.display = "none";
+      ["bonus-modal", "discard-modal", "gameover-modal"].forEach(id => document.getElementById(id).style.display = "none");
+      document.getElementById("start-screen").style.display = "block";
+    }
+
+    function beatsBasic(typeA, typeB) {
+      return (typeA === "rock" && typeB === "scissors") ||
+             (typeA === "scissors" && typeB === "paper") ||
+             (typeA === "paper" && typeB === "rock");
+    }
+
+    function evaluateClash(pc, cc, ctx, isSim) {
+      const pInfo = HAND_DATA[pc.name];
+      const cInfo = HAND_DATA[cc.name];
+      const res = {
+        winner: "draw", pd: 0, cd: 0, pHeal: 0, cHeal: 0,
+        chargeDelta: 0, resetCharge: false,
+        nextPLock: null, nextCLock: null,
+        pEffect: null, cEffect: null, msg: "あいこ！"
+      };
+
+      if (ctx.env === "seal") {
+        if (pInfo.type === cInfo.type) {
+          if (pInfo.power > cInfo.power) {
+            res.winner = "player";
+            res.cd = Math.max(1, pInfo.damage) + ctx.charge + (ctx.pCharKey === "berserker" && ctx.pHp <= 2 ? 1 : 0);
+            res.resetCharge = true;
+            res.msg = `封印下でパワー勝ち（${res.cd}ダメ）！`;
+          } else if (cInfo.power > pInfo.power) {
+            res.winner = "cpu";
+            res.pd = Math.max(1, cInfo.damage) + ctx.charge + (ctx.cCharKey === "berserker" && ctx.cHp <= 2 ? 1 : 0);
+            res.resetCharge = true;
+            res.msg = `封印下でCPUがパワー勝ち（${res.pd}ダメ）！`;
+          } else {
+            res.chargeDelta = 1 + (ctx.pCharKey === "charger" || ctx.cCharKey === "charger" ? 1 : 0);
+            res.msg = "封印下であいこ！";
+          }
+          return res;
+        }
+        if (beatsBasic(pInfo.type, cInfo.type)) {
+          res.winner = "player";
+          res.cd = Math.max(1, pInfo.damage) + ctx.charge + (ctx.pCharKey === "berserker" && ctx.pHp <= 2 ? 1 : 0);
+          res.resetCharge = true;
+          res.msg = `封印下であなたの勝ち（${res.cd}ダメ）！`;
+        } else {
+          res.winner = "cpu";
+          res.pd = Math.max(1, cInfo.damage) + ctx.charge + (ctx.cCharKey === "berserker" && ctx.cHp <= 2 ? 1 : 0);
+          res.resetCharge = true;
+          res.msg = `封印下でCPUの勝ち（${res.pd}ダメ）！`;
+        }
+        return res;
+      }
+
+      if (pc.name === "アンカー" || cc.name === "アンカー") {
+        if (pc.name === "アンカー" && cc.name === "アンカー") {
+          res.pd = 1; res.cd = 1; res.msg = "アンカー同士が激突！双方1ダメージ！"; return res;
+        }
+        if (pc.name === "アンカー") {
+          res.winner = "player"; res.cd = (pc.lv >= 2 ? 2 : 1) + ctx.charge; res.resetCharge = true;
+          res.msg = `アンカー発動！相手の特殊効果を無効化し${res.cd}ダメージ！`; return res;
+        } else {
+          res.winner = "cpu"; res.pd = (cc.lv >= 2 ? 2 : 1) + ctx.charge; res.resetCharge = true;
+          res.msg = `CPUのアンカー発動！特殊効果を無効化され${res.pd}ダメージ！`; return res;
+        }
+      }
+
+      let effP = pc, effC = cc;
+      if (pc.name === "ファントム" && cc.name === "ファントム") {
+        res.chargeDelta = 1; res.msg = "ファントム同士であいこ！"; return res;
+      }
+      if (pc.name === "ファントム") effP = { name: cc.name, lv: pc.lv >= 2 ? Math.max(2, cc.lv) : cc.lv, ct: pc.ct, _phantom: true };
+      if (cc.name === "ファントム") effC = { name: pc.name, lv: cc.lv >= 2 ? Math.max(2, pc.lv) : cc.lv, ct: cc.ct, _phantom: true };
+
+      const ePInfo = HAND_DATA[effP.name];
+      const eCInfo = HAND_DATA[effC.name];
+
+      if (effP.name === "ミラー" || effC.name === "ミラー") {
+        res.chargeDelta = 1;
+        if (effP.name === "ミラー" && effP.lv >= 2) res.chargeDelta += 1;
+        if (effC.name === "ミラー" && effC.lv >= 2) res.chargeDelta += 1;
+        res.msg = "ミラー効果で強制あいこ！"; return res;
+      }
+
+      if (effP.name === "バリア" || effP.name === "イージス" || effC.name === "バリア" || effC.name === "イージス") {
+        if (effP.name === "バリア" || effP.name === "イージス") {
+          if (effP.lv >= 2) res.pHeal += 1;
+          if (effP.name === "イージス") res.nextCLock = ["rock", "scissors", "paper"][Math.floor(Math.random() * 3)];
+        }
+        if (effC.name === "バリア" || effC.name === "イージス") {
+          if (effC.lv >= 2) res.cHeal += 1;
+          if (effC.name === "イージス") res.nextPLock = ["rock", "scissors", "paper"][Math.floor(Math.random() * 3)];
+        }
+        res.msg = "防御結界によりダメージ0（あいこ扱い）！"; return res;
+      }
+
+      if (effP.name === "ボム" || effC.name === "ボム") {
+        if (effP.name === "ボム" && effC.name === "ボム") { res.pd = 1; res.cd = 1; res.msg = "ボム同士が爆発！双方1ダメージ！"; return res; }
+        if (effP.name === "ボム") {
+          res.winner = "player"; res.cd = (effP.lv >= 2 ? 2 : 1) + ctx.charge; res.pd = 1; res.resetCharge = true;
+          res.msg = `ボム炸裂！相手${res.cd}ダメ・自分1ダメ！`; return res;
+        } else {
+          res.winner = "cpu"; res.pd = (effC.lv >= 2 ? 2 : 1) + ctx.charge; res.cd = 1; res.resetCharge = true;
+          res.msg = `CPUのボム炸裂！あなた${res.pd}ダメ・相手1ダメ！`; return res;
+        }
+      }
+
+      if (effP.name === "呪いの人形" || effC.name === "呪いの人形") {
+        if (effP.name === "呪いの人形") {
+          res.winner = "player"; res.cd = (effP.lv >= 2 ? 3 : 2) + ctx.charge; res.pd = 1; res.resetCharge = true;
+          res.msg = `呪いの人形発動！相手${res.cd}ダメ・自分1ダメ！`; return res;
+        } else {
+          res.winner = "cpu"; res.pd = (effC.lv >= 2 ? 3 : 2) + ctx.charge; res.cd = 1; res.resetCharge = true;
+          res.msg = `CPUの呪いの人形発動！あなた${res.pd}ダメ・相手1ダメ！`; return res;
+        }
+      }
+
+      if (effP.name === "カオスダイス" || effC.name === "カオスダイス") {
+        if (effP.name === "カオスダイス") {
+          const threshold = effP.lv >= 2 ? 0.65 : 0.5;
+          if ((isSim ? threshold : Math.random()) < threshold) {
+            res.winner = "player"; res.cd = (effP.lv >= 2 ? 3 : 2) + ctx.charge; res.resetCharge = true;
+            res.msg = `カオスダイス大当たり！相手に${res.cd}ダメージ！`;
+          } else {
+            res.winner = "cpu"; res.pd = 1; res.msg = "カオスダイス失敗…自分に1ダメージ！";
+          }
+          return res;
+        } else {
+          const threshold = effC.lv >= 2 ? 0.65 : 0.5;
+          if ((isSim ? threshold : Math.random()) < threshold) {
+            res.winner = "cpu"; res.pd = (effC.lv >= 2 ? 3 : 2) + ctx.charge; res.resetCharge = true;
+            res.msg = `CPUのカオスダイス大当たり！あなたに${res.pd}ダメージ！`;
+          } else {
+            res.winner = "player"; res.cd = 1; res.msg = "CPUのカオスダイス失敗！相手に1ダメージ！";
+          }
+          return res;
+        }
+      }
+
+      if (effP.name === "クロックグー") res.pEffect = { type: "clock", amount: effP.lv >= 2 ? 2 : 1 };
+      else if (effP.name === "チャージグー") res.chargeDelta += effP.lv >= 2 ? 2 : 1;
+      else if (effP.name === "フリーズパー") res.pEffect = { type: "freeze", amount: effP.lv >= 2 ? 2 : 1 };
+
+      if (effC.name === "クロックグー") res.cEffect = { type: "clock", amount: effC.lv >= 2 ? 2 : 1 };
+      else if (effC.name === "チャージグー") res.chargeDelta += effC.lv >= 2 ? 2 : 1;
+      else if (effC.name === "フリーズパー") res.cEffect = { type: "freeze", amount: effC.lv >= 2 ? 2 : 1 };
+
+      let outcome = "draw";
+      if (ePInfo.type === eCInfo.type) {
+        if (ePInfo.power > eCInfo.power) outcome = "pWin";
+        else if (eCInfo.power > ePInfo.power) outcome = "cWin";
+      } else if (beatsBasic(ePInfo.type, eCInfo.type)) {
+        outcome = "pWin";
+      } else {
+        outcome = "cWin";
+      }
+
+      if (outcome === "draw") {
+        res.winner = "draw";
+        res.chargeDelta += 1 + (ctx.pCharKey === "charger" || ctx.cCharKey === "charger" ? 1 : 0);
+        if (effP.name === "シールドグー" && effP.lv >= 2) res.pHeal += 1;
+        if (effC.name === "シールドグー" && effC.lv >= 2) res.cHeal += 1;
+        res.msg = `あいこ！（チャージ:${ctx.charge + res.chargeDelta}）`;
+        return res;
+      }
+
+      if (outcome === "pWin") {
+        res.winner = "player";
+        let dmg = ePInfo.damage;
+        if (effP.name === "メタルグー" && effP.lv >= 2) dmg = 2;
+        if (effP.name === "ギャンブルグー") dmg = effP.lv >= 2 ? 4 : 3;
+        if (effP.name === "チェーングー") { res.nextCLock = "rock"; if (effP.lv >= 2) dmg = Math.max(dmg, 2); }
+        if (effP.name === "マグネットチョキ") { res.nextCLock = "scissors"; if (effP.lv >= 2) dmg = Math.max(dmg, 2); }
+        if (effP.name === "ウェーブパー") { res.nextCLock = "paper"; if (effP.lv >= 2) dmg = Math.max(dmg, 2); }
+        if (effP.name === "ダブルチョキ" && eCInfo.type === "paper") dmg = effP.lv >= 2 ? 3 : 2;
+        if (effP.name === "ブレイクパー" && ctx.cLock) dmg += effP.lv >= 2 ? 2 : 1;
+        if (effP.name === "アサシンチョキ") {
+          if (effP.lv >= 2 && ctx.cHp >= ctx.pHp) dmg += 2;
+          else if (effP.lv < 2 && ctx.cHp > ctx.pHp) dmg += 1;
+        }
+        if (ctx.env === "heat" && ePInfo.type === "rock") dmg += 1;
+        if (effP.name === "マグマグー" && ctx.env === "heat") dmg += 1;
+        if (ctx.pCharKey === "berserker" && ctx.pHp <= 2) dmg += 1;
+        if (pc._phantom && pc.lv >= 2) dmg += 1;
+
+        dmg += ctx.charge;
+        res.resetCharge = true;
+        res.cd = dmg;
+
+        if (effP.name === "ヒールパー") res.pHeal += effP.lv >= 2 ? 2 : 1;
+        if (effP.name === "ドレインパー") res.pHeal += Math.min(effP.lv >= 2 ? 3 : 2, Math.ceil(dmg / 2));
+        if (pc._phantom && pc.lv >= 2 && res.pHeal > 0) res.pHeal += 1;
+        if (effP.name === "リセットチョキ") { res.pEffect = { type: "reset" }; if (effP.lv >= 2) res.cd += 1; }
+        if (effP.name === "スティールチョキ") { res.pEffect = { type: "steal", amount: effP.lv >= 2 ? 3 : 2 }; }
+        if (effP.name === "ミラージュチョキ") { res.pEffect = { type: "mirage" }; }
+        if (effP.name === "マグマグー") { res.pEffect = { type: "magma", all: effP.lv >= 2 }; }
+
+        if (effC.name === "トゲパー") res.pd += effC.lv >= 2 ? 2 : 1;
+        if (effC.name === "カウンターチョキ" && ePInfo.type === "rock") res.pd += effC.lv >= 2 ? 3 : 2;
+        if (effC.name === "ギャンブルグー") res.pd += 1;
+        if (effC.name === "シールドグー") res.pd = Math.max(0, res.pd - 1);
+
+        res.msg = `あなたの勝ち！（${res.cd}ダメージ）`;
+        return res;
+      } else {
+        res.winner = "cpu";
+        let dmg = eCInfo.damage;
+        if (effC.name === "メタルグー" && effC.lv >= 2) dmg = 2;
+        if (effC.name === "ギャンブルグー") dmg = effC.lv >= 2 ? 4 : 3;
+        if (effC.name === "チェーングー") { res.nextPLock = "rock"; if (effC.lv >= 2) dmg = Math.max(dmg, 2); }
+        if (effC.name === "マグネットチョキ") { res.nextPLock = "scissors"; if (effC.lv >= 2) dmg = Math.max(dmg, 2); }
+        if (effC.name === "ウェーブパー") { res.nextPLock = "paper"; if (effC.lv >= 2) dmg = Math.max(dmg, 2); }
+        if (effC.name === "ダブルチョキ" && ePInfo.type === "paper") dmg = effC.lv >= 2 ? 3 : 2;
+        if (effC.name === "ブレイクパー" && ctx.pLock) dmg += effC.lv >= 2 ? 2 : 1;
+        if (effC.name === "アサシンチョキ") {
+          if (effC.lv >= 2 && ctx.pHp >= ctx.cHp) dmg += 2;
+          else if (effC.lv < 2 && ctx.pHp > ctx.cHp) dmg += 1;
+        }
+        if (ctx.env === "heat" && eCInfo.type === "rock") dmg += 1;
+        if (effC.name === "マグマグー" && ctx.env === "heat") dmg += 1;
+        if (ctx.cCharKey === "berserker" && ctx.cHp <= 2) dmg += 1;
+        if (cc._phantom && cc.lv >= 2) dmg += 1;
+
+        dmg += ctx.charge;
+        res.resetCharge = true;
+        res.pd = dmg;
+
+        if (effC.name === "ヒールパー") res.cHeal += effC.lv >= 2 ? 2 : 1;
+        if (effC.name === "ドレインパー") res.cHeal += Math.min(effC.lv >= 2 ? 3 : 2, Math.ceil(dmg / 2));
+        if (cc._phantom && cc.lv >= 2 && res.cHeal > 0) res.cHeal += 1;
+        if (effC.name === "リセットチョキ") { res.cEffect = { type: "reset" }; if (effC.lv >= 2) res.pd += 1; }
+        if (effC.name === "スティールチョキ") { res.cEffect = { type: "steal", amount: effC.lv >= 2 ? 3 : 2 }; }
+        if (effC.name === "ミラージュチョキ") { res.cEffect = { type: "mirage" }; }
+        if (effC.name === "マグマグー") { res.cEffect = { type: "magma", all: effC.lv >= 2 }; }
+
+        if (effP.name === "トゲパー") res.cd += effP.lv >= 2 ? 2 : 1;
+        if (effP.name === "カウンターチョキ" && eCInfo.type === "rock") res.cd += effP.lv >= 2 ? 3 : 2;
+        if (effP.name === "ギャンブルグー") res.cd += 1;
+        if (effP.name === "シールドグー") res.cd = Math.max(0, res.cd - 1);
+
+        res.msg = `CPUの勝ち！（${res.pd}ダメージ）`;
+        return res;
+      }
+    }
+
+    function applySideEffect(effect, selfDeck, oppDeck, selfCard, isPlayer) {
+      if (!effect) return;
+      const who = isPlayer ? "あなた" : "CPU";
+      if (effect.type === "clock") {
+        selfDeck.forEach(c => { if (c !== selfCard && c.ct > 0) c.ct = Math.max(0, c.ct - effect.amount); });
+        addLog(`⏰ ${who}のクロックグー効果で他カードのCT-${effect.amount}！`, "#38bdf8");
+      } else if (effect.type === "freeze") {
+        oppDeck.forEach(c => { c.ct += effect.amount; });
+        addLog(`❄️ ${who}のフリーズパー効果で相手全体のCT+${effect.amount}！`, "#38bdf8");
+      } else if (effect.type === "reset") {
+        selfDeck.forEach(c => { c.ct = 0; });
+        addLog(`✨ ${who}のリセットチョキ効果で全CTが0に！`, "#38bdf8");
+      } else if (effect.type === "mirage") {
+        const cooling = selfDeck.filter(c => c !== selfCard && c.ct > 0);
+        if (cooling.length) {
+          const target = cooling[Math.floor(Math.random() * cooling.length)];
+          target.ct = 0;
+          addLog(`🌀 ${who}のミラージュチョキ効果で「${target.name}」のCTが0に！`, "#38bdf8");
+        }
+      } else if (effect.type === "steal") {
+        oppDeck.forEach(c => { c.ct += effect.amount; });
+        addLog(`🦊 ${who}のスティールチョキ効果で相手全体のCT+${effect.amount}！`, "#38bdf8");
+      } else if (effect.type === "magma") {
+        if (effect.all) {
+          oppDeck.forEach(c => { c.ct += 1; });
+          addLog(`🔥 ${who}のマグマグー(Lv.2)効果で相手全体のCT+1！`, "#fb923c");
+        } else {
+          const sorted = [...oppDeck].sort((a, b) => a.ct - b.ct);
+          if (sorted.length) {
+            sorted[0].ct += 1;
+            addLog(`🔥 ${who}のマグマグー効果で相手の「${sorted[0].name}」のCT+1！`, "#fb923c");
+          }
+        }
+      }
+    }
+
+    function tickCooldown(deck, selected, charKey) {
+      deck.forEach(c => {
+        if (c.ct > 0) c.ct = Math.max(0, c.ct - (state.env === "haste" ? 2 : 1));
+      });
+      if (selected) selected.ct = cooldown(selected, charKey);
+    }
+
+    function chooseCpu() {
+      const ready = playable(state.cDeck, state.cLock);
+      if (!ready.length) return null;
+      if (state.difficulty === "easy") return ready[Math.floor(Math.random() * ready.length)];
+
+      const ctx = {
+        pHp: state.pHp, cHp: state.cHp,
+        pLock: state.pLock, cLock: state.cLock,
+        charge: state.charge, env: state.env,
+        pCharKey: state.pCharKey, cCharKey: state.cCharKey
+      };
+      const pPlayable = playable(state.pDeck, state.pLock);
+      let best = ready[0], score = -Infinity;
+
+      ready.forEach(card => {
+        let s = 0;
+        if (!pPlayable.length) s += 10;
+        else {
+          pPlayable.forEach(pc => {
+            const r = evaluateClash(pc, card, ctx, true);
+            if (r.winner === "cpu") s += 12;
+            if (r.winner === "player") s -= 12;
+            s += (r.pd * 4) - (r.cd * 4) + (r.cHeal * 3) - (r.pHeal * 3);
+            if (r.nextPLock) s += 4;
+          });
+        }
+        s += Math.random() * (state.difficulty === "normal" ? 10 : 2.5);
+        if (s > score) { score = s; best = card; }
+      });
+      return best;
+    }
+
+    function playTurn(pIdx) {
+      if (state.isInputLocked) return;
+
+      if (p2p.active) {
+        if (p2p.myMove !== null) return;
+        p2p.myMove = pIdx;
+        state.isInputLocked = true;
+        render();
+        sendP2p({ type: "move", index: pIdx });
+
+        if (p2p.role === "host") {
+          if (p2p.oppMove !== null && !p2p.resolving) hostResolveP2pTurn();
+          else setP2pBanner(`⏳ ${p2p.oppName} が手を選ぶのを待っています...`);
+        } else {
+          setP2pBanner(`⏳ ${p2p.oppName} の選択を待っています...`);
+        }
+        return;
+      }
+
+      const pc = pIdx >= 0 ? state.pDeck[pIdx] : null;
+      const cc = chooseCpu();
+      let winner = "draw";
+      let clashRes = null;
+
+      if (!pc && !cc) {
+        addLog("お互いに出せる手がなく引き分け！");
+        state.charge++;
+      } else if (!pc) {
+        document.getElementById("player-clash").textContent = "あなた: パス";
+        document.getElementById("cpu-clash").textContent = `CPU: ${HAND_DATA[cc.name].icon} ${cc.name}`;
+        state.pHp -= 1; winner = "cpu";
+        addLog("パスしたため1ダメージ受けた！", "#fca5a5");
+      } else if (!cc) {
+        document.getElementById("player-clash").textContent = `あなた: ${HAND_DATA[pc.name].icon} ${pc.name}`;
+        document.getElementById("cpu-clash").textContent = "CPU: パス";
+        state.cHp -= 1; winner = "player";
+        addLog("CPUがパスしたため不戦勝！", "#6ee7b7");
+      } else {
+        document.getElementById("player-clash").textContent = `あなた: ${HAND_DATA[pc.name].icon} ${pc.name}`;
+        document.getElementById("cpu-clash").textContent = `CPU: ${HAND_DATA[cc.name].icon} ${cc.name}`;
+
+        const ctx = {
+          pHp: state.pHp, cHp: state.cHp,
+          pLock: state.pLock, cLock: state.cLock,
+          charge: state.charge, env: state.env,
+          pCharKey: state.pCharKey, cCharKey: state.cCharKey
+        };
+        clashRes = evaluateClash(pc, cc, ctx, false);
+        winner = clashRes.winner;
+
+        state.pHp -= clashRes.pd;
+        state.cHp -= clashRes.cd;
+        if (clashRes.pHeal > 0) state.pHp = Math.min(state.pMaxHp, state.pHp + clashRes.pHeal);
+        if (clashRes.cHeal > 0) state.cHp = Math.min(state.cMaxHp, state.cHp + clashRes.cHeal);
+        if (clashRes.resetCharge) state.charge = 0;
+        state.charge += clashRes.chargeDelta;
+
+        if (winner === "player" && state.pCharKey === "vampire" && clashRes.cd >= 2) state.pHp = Math.min(state.pMaxHp, state.pHp + 1);
+        if (winner === "cpu" && state.cCharKey === "vampire" && clashRes.pd >= 2) state.cHp = Math.min(state.cMaxHp, state.cHp + 1);
+
+        addLog(`[ターン${state.turn}] ${pc.name} vs ${cc.name} → ${clashRes.msg}`, winner === "player" ? "#6ee7b7" : winner === "cpu" ? "#fca5a5" : "#e2e8f0");
+      }
+
+      if (pc) tickCooldown(state.pDeck, pc, state.pCharKey);
+      if (cc) tickCooldown(state.cDeck, cc, state.cCharKey);
+      if (clashRes) {
+        applySideEffect(clashRes.pEffect, state.pDeck, state.cDeck, pc, true);
+        applySideEffect(clashRes.cEffect, state.cDeck, state.pDeck, cc, false);
+      }
+
+      state.pLock = clashRes ? clashRes.nextPLock : null;
+      state.cLock = clashRes ? clashRes.nextCLock : null;
+
+      render();
+      if (state.pHp <= 0 || state.cHp <= 0) { setTimeout(() => showGameOver(false), 350); return; }
+      if (state.maxTurns > 0 && state.turn >= state.maxTurns) { setTimeout(() => showGameOver(true), 350); return; }
+
+      if (winner === "cpu") openBonusModal();
+      else {
+        if (winner === "player") cpuGainBonus();
+        state.turn++;
+        render();
+      }
+    }
+
+    function hostResolveP2pTurn() {
+      p2p.resolving = true;
+      const pc = p2p.myMove >= 0 ? state.pDeck[p2p.myMove] : null;
+      const gc = p2p.oppMove >= 0 ? state.cDeck[p2p.oppMove] : null;
+
+      let winner = "draw";
+      let clashRes = null;
+      const turnLogs = [];
+      const pushLog = (text, color = "#f1f5f9") => turnLogs.push({ text, color });
+
+      const hostClashText = pc ? `${HAND_DATA[pc.name].icon} ${pc.name}` : "パス";
+      const guestClashText = gc ? `${HAND_DATA[gc.name].icon} ${gc.name}` : "パス";
+
+      if (!pc && !gc) {
+        pushLog(`[ターン${state.turn}] お互いに出せる手がなく引き分け！`);
+        state.charge++;
+      } else if (!pc) {
+        state.pHp -= 1; winner = "guest";
+        pushLog(`[ターン${state.turn}] ${p2p.playerName}がパスしたため1ダメージ！`, "#fca5a5");
+      } else if (!gc) {
+        state.cHp -= 1; winner = "host";
+        pushLog(`[ターン${state.turn}] ${p2p.oppName}がパスしたため1ダメージ！`, "#6ee7b7");
+      } else {
+        const ctx = {
+          pHp: state.pHp, cHp: state.cHp,
+          pLock: state.pLock, cLock: state.cLock,
+          charge: state.charge, env: state.env,
+          pCharKey: state.pCharKey, cCharKey: state.cCharKey
+        };
+        clashRes = evaluateClash(pc, gc, ctx, false);
+        winner = clashRes.winner === "player" ? "host" : (clashRes.winner === "cpu" ? "guest" : "draw");
+
+        state.pHp -= clashRes.pd;
+        state.cHp -= clashRes.cd;
+        if (clashRes.pHeal > 0) state.pHp = Math.min(state.pMaxHp, state.pHp + clashRes.pHeal);
+        if (clashRes.cHeal > 0) state.cHp = Math.min(state.cMaxHp, state.cHp + clashRes.cHeal);
+        if (clashRes.resetCharge) state.charge = 0;
+        state.charge += clashRes.chargeDelta;
+
+        if (winner === "host" && state.pCharKey === "vampire" && clashRes.cd >= 2) state.pHp = Math.min(state.pMaxHp, state.pHp + 1);
+        if (winner === "guest" && state.cCharKey === "vampire" && clashRes.pd >= 2) state.cHp = Math.min(state.cMaxHp, state.cHp + 1);
+
+        const formatted = clashRes.msg
+          .replace(/あなたの勝ち！/g, `${p2p.playerName}の勝ち！`)
+          .replace(/CPUの勝ち！/g, `${p2p.oppName}の勝ち！`)
+          .replace(/CPUの/g, `${p2p.oppName}の`)
+          .replace(/あなたに/g, `${p2p.playerName}に`);
+        pushLog(`[ターン${state.turn}] ${p2p.playerName}(${pc.name}) vs ${p2p.oppName}(${gc.name}) → ${formatted}`, "#e2e8f0");
+      }
+
+      if (pc) tickCooldown(state.pDeck, pc, state.pCharKey);
+      if (gc) tickCooldown(state.cDeck, gc, state.cCharKey);
+      if (clashRes) {
+        applySideEffect(clashRes.pEffect, state.pDeck, state.cDeck, pc, true);
+        applySideEffect(clashRes.cEffect, state.cDeck, state.pDeck, gc, false);
+      }
+
+      state.pLock = clashRes ? clashRes.nextPLock : null;
+      state.cLock = clashRes ? clashRes.nextCLock : null;
+
+      turnLogs.forEach(l => addLog(l.text, l.color));
+      document.getElementById("player-clash").textContent = `${p2p.playerName}: ${hostClashText}`;
+      document.getElementById("cpu-clash").textContent = `${p2p.oppName}: ${guestClashText}`;
+
+      const isDead = state.pHp <= 0 || state.cHp <= 0;
+      const isTimeUp = !isDead && state.maxTurns > 0 && state.turn >= state.maxTurns;
+      const gameOver = isDead || isTimeUp;
+      const bonusFor = gameOver ? null : (winner === "host" ? "guest" : (winner === "guest" ? "host" : null));
+
+      if (!gameOver && !bonusFor) state.turn += 1;
+      render();
+
+      sendP2p({
+        type: "turnResult",
+        turn: state.turn,
+        charge: state.charge,
+        hostClashText,
+        guestClashText,
+        logs: turnLogs,
+        gameOver,
+        timeUp: isTimeUp,
+        bonusFor,
+        host: { hp: state.pHp, deck: state.pDeck, lock: state.pLock },
+        guest: { hp: state.cHp, deck: state.cDeck, lock: state.cLock }
+      });
+
+      p2p.resolving = false;
+
+      if (gameOver) {
+        state.isInputLocked = true;
+        setP2pBanner("");
+        showGameOver(isTimeUp);
+        return;
+      }
+
+      if (bonusFor === "host") {
+        setP2pBanner("★ 敗北ボーナスを選択してください！");
+        openBonusModal();
+      } else if (bonusFor === "guest") {
+        state.isInputLocked = true;
+        setP2pBanner(`⏳ ${p2p.oppName} が敗北ボーナスを選択しています...`);
+      } else {
+        p2p.myMove = null;
+        p2p.oppMove = null;
+        state.isInputLocked = false;
+        setP2pBanner("");
+      }
+    }
+
+    function choices(count) {
+      return [...SPECIAL_POOL].sort(() => 0.5 - Math.random()).slice(0, count);
+    }
+
+    function openBonusModal() {
+      state.isInputLocked = true;
+      const list = choices(CHARACTERS[state.pCharKey].bonusChoices);
+      const box = document.getElementById("bonus-choices");
+      box.innerHTML = "";
+      list.forEach(name => {
+        const existing = state.pDeck.find(c => c.name === name);
+        const info = HAND_DATA[name];
+        const d = document.createElement("div");
+        d.className = `card type-${info.type} ${existing ? "lv2-card" : ""}`;
+        const badges = `<span class="badge-group">${info.isNew ? '<span class="new-badge">NEW</span>' : ''}${existing ? '<span class="lv-badge">Lv.2</span>' : ''}</span>`;
+        d.innerHTML = `
+          <div class="card-title"><span>${info.icon} ${name}</span>${badges}</div>
+          <div class="card-desc">${existing && info.lv2Desc ? info.lv2Desc : info.desc}</div>
+        `;
+        d.addEventListener("click", () => selectBonus(name));
+        box.appendChild(d);
+      });
+      document.getElementById("bonus-modal").style.display = "flex";
+    }
+
+    function selectBonus(name) {
+      document.getElementById("bonus-modal").style.display = "none";
+      const existing = state.pDeck.find(c => c.name === name);
+      if (existing) {
+        existing.lv = 2; existing.ct = 0;
+        const msg = `★ ${name} がLv.2に進化した！`;
+        addLog(msg, "#fbbf24"); finishBonus(msg);
+      } else if (state.pDeck.length >= state.pMaxHand) {
+        state.pending = name; openDiscard();
+      } else {
+        state.pDeck.push({ name, lv: 1, ct: 0 });
+        const msg = `★ ${name} を手札に加えた！`;
+        addLog(msg, "#fbbf24"); finishBonus(msg);
+      }
+    }
+
+    function skipBonus() {
+      document.getElementById("bonus-modal").style.display = "none";
+      finishBonus("・敗北ボーナスを見送った。");
+    }
+
+    function openDiscard() {
+      const box = document.getElementById("discard-choices");
+      box.innerHTML = "";
+      state.pDeck.forEach((c, i) => {
+        const info = HAND_DATA[c.name];
+        const d = document.createElement("div");
+        d.className = `card type-${info.type}`;
+        d.innerHTML = `<div class="card-title"><span>${info.icon} ${c.name}</span>${c.lv >= 2 ? '<span class="lv-badge">Lv.2</span>' : ''}</div><div class="card-desc">${info.desc}</div>`;
+        d.addEventListener("click", () => {
+          state.pDeck.splice(i, 1);
+          state.pDeck.push({ name: state.pending, lv: 1, ct: 0 });
+          const msg = `★ 手札を入れ替えて ${state.pending} を加えた！`;
+          state.pending = null;
+          document.getElementById("discard-modal").style.display = "none";
+          addLog(msg, "#fbbf24"); finishBonus(msg);
+        });
+        box.appendChild(d);
+      });
+      document.getElementById("discard-modal").style.display = "flex";
+    }
+
+    function cancelDiscard() {
+      document.getElementById("discard-modal").style.display = "none";
+      state.pending = null;
+      finishBonus("・手札入れ替えを見送った。");
+    }
+
+    function finishBonus(logText = "") {
+      if (p2p.active) {
+        const logs = logText ? [{ text: `[${p2p.playerName}] ${logText}`, color: "#fbbf24" }] : [];
+        if (p2p.role === "guest") {
+          sendP2p({ type: "bonusDone", deck: state.pDeck, logs });
+          setP2pBanner(`⏳ ${p2p.oppName} の次ターン準備を待っています...`);
+          render();
+          return;
+        } else if (p2p.role === "host") {
+          state.turn += 1;
+          p2p.myMove = null;
+          p2p.oppMove = null;
+          state.isInputLocked = false;
+          setP2pBanner("");
+          render();
+          sendP2p({ type: "nextTurn", turn: state.turn, hostDeck: state.pDeck, guestDeck: state.cDeck, logs });
+          return;
+        }
+      }
+      state.isInputLocked = false;
+      state.turn++;
+      render();
+    }
+
+    function cpuGainBonus() {
+      const name = choices(1)[0];
+      const existing = state.cDeck.find(c => c.name === name);
+      if (existing) {
+        existing.lv = 2; addLog(`★ CPUの${name}がLv.2に進化した！`, "#fbbf24");
+      } else if (state.cDeck.length >= state.cMaxHand) {
+        const idx = state.cDeck.findIndex(c => BASIC_HANDS.includes(c.name));
+        if (idx >= 0) state.cDeck.splice(idx, 1);
+        state.cDeck.push({ name, lv: 1, ct: 0 });
+        addLog(`★ CPUが${name}を手札に加えた！`, "#fbbf24");
+      } else {
+        state.cDeck.push({ name, lv: 1, ct: 0 });
+        addLog(`★ CPUが${name}を手札に加えた！`, "#fbbf24");
+      }
+    }
+
+    function showGameOver(timeUp) {
+      const title = document.getElementById("gameover-title");
+      const msg = document.getElementById("gameover-msg");
+      if (state.pHp === state.cHp) {
+        title.textContent = "🤝 DRAW"; title.style.color = "#fbbf24";
+        msg.textContent = timeUp ? "規定ターン終了：引き分け" : "両者同時にHP0：引き分け";
+      } else if (state.pHp > state.cHp) {
+        title.textContent = "🎉 YOU WIN!"; title.style.color = "#34d399";
+        msg.textContent = timeUp ? "規定ターン終了で勝利！" : "相手のHPを0にしました！";
+      } else {
+        title.textContent = "💀 YOU LOSE..."; title.style.color = "#f87171";
+        msg.textContent = timeUp ? "規定ターン終了で敗北しました。" : "あなたのHPが0になりました。";
+      }
+      const rematchBtn = document.getElementById("btn-rematch");
+      rematchBtn.style.display = p2p.active ? "inline-block" : "none";
+      rematchBtn.disabled = false;
+      rematchBtn.textContent = "🔄 同じ相手と再戦する";
+      document.getElementById("gameover-modal").style.display = "flex";
+    }
+
+    function render() {
+      if (!state || !state.pDeck) return;
+      const envInfo = ENVIRONMENTS[state.env] || ENVIRONMENTS.normal;
+      document.getElementById("env-name").textContent = envInfo.name;
+      document.getElementById("env-desc").textContent = envInfo.desc;
+      document.getElementById("charge-val").textContent = state.charge;
+      document.getElementById("turn-label").textContent = state.maxTurns > 0 ? `ターン ${state.turn} / ${state.maxTurns}` : `ターン ${state.turn}`;
+
+      document.getElementById("player-hp-text").textContent = `${Math.max(0, state.pHp)}/${state.pMaxHp}`;
+      document.getElementById("cpu-hp-text").textContent = `${Math.max(0, state.cHp)}/${state.cMaxHp}`;
+      const pPct = Math.max(0, Math.min(100, (state.pHp / state.pMaxHp) * 100));
+      const cPct = Math.max(0, Math.min(100, (state.cHp / state.cMaxHp) * 100));
+      const pBar = document.getElementById("player-hp-bar");
+      const cBar = document.getElementById("cpu-hp-bar");
+      pBar.style.width = `${pPct}%`; cBar.style.width = `${cPct}%`;
+      pBar.style.background = pPct <= 30 ? "#ef4444" : (pPct <= 60 ? "#f59e0b" : "#10b981");
+      cBar.style.background = cPct <= 30 ? "#ef4444" : (cPct <= 60 ? "#f59e0b" : "#10b981");
+
+      const pLockEl = document.getElementById("player-lock-tag");
+      const cLockEl = document.getElementById("cpu-lock-tag");
+      pLockEl.style.display = state.pLock ? "inline-block" : "none";
+      if (state.pLock) pLockEl.textContent = `🔒 ${TYPE_JP[state.pLock]}のみ`;
+      cLockEl.style.display = state.cLock ? "inline-block" : "none";
+      if (state.cLock) cLockEl.textContent = `🔒 ${TYPE_JP[state.cLock]}のみ`;
+
+      document.getElementById("player-hand-count").textContent = state.pDeck.length;
+      document.getElementById("player-hand-max").textContent = state.pMaxHand;
+
+      const cpuHandEl = document.getElementById("cpu-hand");
+      cpuHandEl.innerHTML = "";
+      state.cDeck.forEach(c => {
+        const info = HAND_DATA[c.name];
+        const cardEl = document.createElement("div");
+        cardEl.className = `card cpu-card type-${info.type} ${c.lv >= 2 ? "lv2-card" : ""}`;
+        const showCt = state.env !== "fog" && c.ct > 0;
+        cardEl.innerHTML = `
+          <div class="card-title"><span>${info.icon} ${c.name}</span>${c.lv >= 2 ? '<span class="lv-badge">Lv.2</span>' : ''}</div>
+          <div class="card-desc">${info.desc}</div>
+          ${showCt ? `<div class="ct-overlay">CT ${c.ct}</div>` : ""}
+        `;
+        cpuHandEl.appendChild(cardEl);
+      });
+
+      const playerHandEl = document.getElementById("player-hand");
+      playerHandEl.innerHTML = "";
+      const readyCards = playable(state.pDeck, state.pLock);
+
+      state.pDeck.forEach((c, idx) => {
+        const info = HAND_DATA[c.name];
+        const allowed = !state.isInputLocked && canPlayCard(c, state.pLock);
+        const cardEl = document.createElement("div");
+        cardEl.className = `card type-${info.type} ${c.lv >= 2 ? "lv2-card" : ""} ${!allowed ? "disabled" : ""}`;
+
+        let overlayHtml = "";
+        if (c.ct > 0) overlayHtml = `<div class="ct-overlay">CT ${c.ct}</div>`;
+        else if (state.pLock && !canPlayCard(c, state.pLock)) overlayHtml = `<div class="lock-overlay">🔒 固定中</div>`;
+
+        cardEl.innerHTML = `
+          <div class="card-title"><span>${info.icon} ${c.name}</span>${c.lv >= 2 ? '<span class="lv-badge">Lv.2</span>' : ''}</div>
+          <div class="card-desc">${c.lv >= 2 && info.lv2Desc ? info.lv2Desc : info.desc}</div>
+          ${overlayHtml}
+        `;
+        if (allowed) cardEl.addEventListener("click", () => playTurn(idx));
+        playerHandEl.appendChild(cardEl);
+      });
+
+      document.getElementById("pass-area").style.display = (!state.isInputLocked && readyCards.length === 0) ? "block" : "none";
+    }
+  </script>
+</body>
+</html>
